@@ -1,0 +1,1 @@
+[Таблица рисков](https://docs.google.com/spreadsheets/d/1Ii7lfPlbeZqbyyZtpD1OCedQcJPw4j6cV2lrcu3plW0/edit?gid=322749358#gid=322749358)
