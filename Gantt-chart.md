@@ -1,0 +1,1 @@
+[Диаграмма Ганта](https://github.com/orgs/nsu-abitur-bot/projects/1/views/4)
