@@ -22,10 +22,10 @@
 
 ## Артефакты
 
-- [Установка локальной копии разработчика](docs/run-local.md)
-- [Развертывание системы](docs/deploy.md)
-- [SRS](https://docs.google.com/document/d/1ll_FkpLtuwWBNXrrYOEBC1WNUCCXZyoGGKJTP7rPLHk/edit?tab=t.0#heading=h.3lgk81i00wrc)
-- [Project Schedule](https://docs.google.com/document/d/19N-lJeTi4qyOYNtpjddPTvQhQspzWToilrqBI6umTyI/edit?tab=t.0)
-- [Таблица рисков](https://docs.google.com/spreadsheets/d/1Ii7lfPlbeZqbyyZtpD1OCedQcJPw4j6cV2lrcu3plW0/edit?gid=322749358#gid=322749358)
-- [Диаграмма Ганта](https://github.com/orgs/nsu-abitur-bot/projects/1/views/4)
-- [SAD](https://docs.google.com/document/d/1RuweuD1FgDD5P_RZ36nxb7By06GhX1JQWOWdlaCRpEw/edit?usp=sharing)
+- [Установка локальной копии разработчика](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Installing-a-local-copy)
+- [Развертывание системы](https://github.com/nsu-abitur-bot/abitur-bot/wiki/System-deployment)
+- [SRS](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Software-Requirements-Specification)
+- [Project Schedule](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Project-Schedule)
+- [Таблица рисков](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Risk-table)
+- [Диаграмма Ганта](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Gantt-chart)
+- [SAD](https://github.com/nsu-abitur-bot/abitur-bot/wiki/SAD)
