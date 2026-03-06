@@ -10,6 +10,8 @@ cp .env.example .env
 
 2. Откройте файл `.env` и заполните все необходимые переменные окружения.
 
+GIGACHAT_API - https://developers.sber.ru/studio/
+
 3. Запустите контейнер:
 
 ```shell
