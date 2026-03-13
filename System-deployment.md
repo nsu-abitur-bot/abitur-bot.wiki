@@ -10,7 +10,11 @@ cp .env.example .env
 
 2. Откройте файл `.env` и заполните все необходимые переменные окружения.
 
-GIGACHAT_API - https://developers.sber.ru/studio/
+DB_USER - имя пользователя
+BOT_TOKEN - написать в телеграме @BotFather
+GIGACHAT_API_KEY - https://developers.sber.ru/studio/
+OPENAI_API_KEY - https://platform.openai.com/api-keys
+DEEPSEEK_API_KEY - https://platform.deepseek.com/sign_in
 
 3. Запустите контейнер:
 
