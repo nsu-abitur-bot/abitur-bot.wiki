@@ -208,3 +208,78 @@ The Web GUI provides read and control access to the knowledge base. Administrato
 
 - Average per non-cached request ~7000–8000 tokens.
 - Average per cached (FAQ-matched) request ~500–1000 tokens.
+
+## 7. Security
+
+This section describes the security model of the Abitur Bot system: how authentication, authorization, secret management, data protection, transport security, network exposure and abuse-prevention are implemented across the modules described in sections 3 and 4.
+
+### 7.1 Threat model and assets
+
+**Protected assets**:
+
+- Administrator accounts of the admin GUI (credentials, JWT tokens, invite codes).
+- Personal data of applicants: Telegram / MAX user identifiers, the 7-character applicant ID, conversation history and message logs.
+- Knowledge base content and ingestion pipeline (must not be corrupted by an attacker).
+- LLM provider API keys (OpenAI, Gemini) and bot tokens (Telegram, MAX).
+- Database contents (PostgreSQL, Redis, ChromaDB, LightRAG storage).
+
+**Considered threat actors**:
+
+- External anonymous attackers attempting brute-force, credential stuffing or token theft against the admin GUI.
+- Malicious bot users attempting prompt injection, knowledge base poisoning (via ingestion abuse), or denial-of-service through traffic flooding.
+- A compromised administrator account with a lower role (`viewer` / `admin`) attempting privilege escalation to `superadmin`.
+- Leakage of secrets through source control, logs or container images.
+
+### 7.2 Authentication and session management
+
+- The admin GUI uses **JWT-based authentication** issued by the FastAPI backend (`api/auth/`). Tokens are signed with a server-side secret loaded from environment variables (never committed to the repository).
+- Administrator passwords are hashed with **bcrypt** (the `bcrypt` library is listed in section 5); plain-text passwords are never stored or logged.
+- New administrators are onboarded exclusively via a **one-time invite code** flow: a `superadmin` issues a code, the new administrator uses it once to register, after which the code is invalidated. This avoids open self-registration to the admin panel.
+- End users of the Telegram and MAX bots are identified by their messenger-issued user ID; authentication for messenger interactions is delegated to the messenger platform and verified via the platform's bot token / webhook signature.
+- Session state for the bots is stored in Redis (per-session chat history and transient flags). Sessions are scoped to the messenger user ID and are not shared across users.
+
+### 7.3 Authorization and role-based access control
+
+The admin GUI enforces three roles defined in the Authentication Module (`api/auth/`):
+
+- **`superadmin`** — full access, including administrator management (issuing invite codes, deleting / demoting administrators) and changing application settings.
+- **`admin`** — operational access: knowledge base management (FAQ, abbreviations, URL-to-RAG ingestion, document uploads), message logs, statistics, relevance testing, ranking management.
+- **`viewer`** — read-only access to logs, statistics and the knowledge base.
+
+Role checks are enforced server-side on every protected FastAPI route; the frontend role gating is treated as a UX convenience and is not a security boundary.
+
+### 7.4 Secret management
+
+- All secrets (LLM provider API keys, bot tokens, JWT signing secret, database credentials, Redis credentials) are supplied through environment variables / `.env` files and Docker Compose secrets. The repository contains only `*.example` templates.
+- `.env` files are excluded from version control via `.gitignore`.
+- Container images do not bake secrets in at build time; secrets are injected at runtime by the orchestrator.
+- Rotation of bot tokens and LLM API keys is supported without code changes by updating the environment and restarting the relevant process.
+
+### 7.5 Transport and network security
+
+- The admin GUI is served over HTTPS at the edge (reverse proxy / load balancer terminates TLS); the FastAPI backend listens on an internal network and is not exposed directly to the public Internet.
+- Telegram and MAX adapters communicate with their respective platform APIs over HTTPS using the official SDKs (aiogram, maxapi).
+- Outbound calls to LLM providers (OpenAI, Gemini) and to the NSU official website are made over HTTPS.
+- In the Docker Compose deployment described in section 3.2, only the `api` (behind the GUI proxy) and the bot process (for messenger webhooks, if used) are exposed externally; `postgres`, `redis`, ChromaDB and LightRAG storage are reachable only through the internal Docker network.
+
+### 7.6 Personal data and logging
+
+- Personal data collected from applicants is limited to what is necessary for the bot's functionality: messenger user ID, optional 7-character applicant ID, conversation history, and a record of user-position changes in the ranking.
+- Detailed `message_logs` entries (see section 4.1 and the Analytics & Logging Module) store the question, bot response, FAQ matches, RAG context and LLM metadata. Access to these logs is restricted to authenticated administrators per the RBAC scheme above.
+- The 7-character applicant ID is treated as identifying information: it is bound to a single messenger account and the `/untrack` and `/reset` bot commands allow the user to detach it and clear their session state.
+- System log files exposed through `api/routes/system_logs.py` are gated by JWT and by role; raw secrets are never written to logs.
+
+### 7.7 Input validation and abuse prevention
+
+- All FastAPI endpoints validate input using Pydantic schemas; malformed or oversized payloads are rejected before reaching business logic.
+- The knowledge base ingestion pipeline (URL-to-RAG, file upload) is restricted to authenticated `admin` / `superadmin` users to prevent knowledge base poisoning. Uploaded files are type-checked (PDF, CSV) and processed in isolated module boundaries.
+- LLM-side prompt-injection risk is reduced by separating retrieved context from user input in the CHAT profile prompts, and by maintaining a curated FAQ layer that short-circuits common questions before any LLM call (`faq/matcher.py`).
+- LLM task profiles (`llm/profiles.py`) define per-task `max_tokens` and `timeout` limits, bounding the cost and duration of a single user-triggered LLM call.
+- Bot adapters apply per-user session state via Redis, which prevents one user's conversation context from leaking into another's.
+
+### 7.8 Operational security and updates
+
+- Database schema changes are applied through Alembic migrations, providing an auditable history and a controlled rollout path.
+- The five-process Docker Compose deployment (section 3.2) isolates failure domains: a compromise of the parser or scheduler does not directly grant access to the API or database processes beyond what is granted by network policy.
+- Dependencies are pinned and updated through the standard Python packaging workflow; security-relevant updates (FastAPI, pyjwt, bcrypt, aiogram, SQLAlchemy) are tracked alongside the rest of the dependency set.
+- The Automated Relevance Testing Suite (section 4.3) serves as a regression safeguard after LLM changes or knowledge base updates, indirectly catching cases where a change degrades safety-relevant answer behavior.
