@@ -1,4 +1,4 @@
-[Сертификация](https://docs.google.com/document/d/1ll_FkpLtuwWBNXrrYOEBC1WNUCCXZyoGGKJTP7rPLHk/edit?tab=t.0#heading=h.3lgk81i00wrc)
+[SRS](https://docs.google.com/document/d/1ll_FkpLtuwWBNXrrYOEBC1WNUCCXZyoGGKJTP7rPLHk/edit?tab=t.0#heading=h.3lgk81i00wrc)
 
 # Software Requirements Specification for project "Abitur Bot"
 
