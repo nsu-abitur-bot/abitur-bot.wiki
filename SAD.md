@@ -1,5 +1,3 @@
-[SAD](https://docs.google.com/document/d/1RuweuD1FgDD5P_RZ36nxb7By06GhX1JQWOWdlaCRpEw/edit?usp=sharing) 
-
 # Software Architecture Document — Abitur Bot (Telegram + MAX for NSU applicants)
 
 ## 0. Authors
