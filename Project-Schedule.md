@@ -1,5 +1,3 @@
-[График проекта](https://docs.google.com/document/d/19N-lJeTi4qyOYNtpjddPTvQhQspzWToilrqBI6umTyI/edit?tab=t.0)
-
 # Project schedule — Telegram + MAX bot for NSU applicants
 
 | № | Milestone | Deadline | Artifacts |
