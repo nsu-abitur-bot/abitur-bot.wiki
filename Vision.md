@@ -2,51 +2,65 @@
 
 ## Project Topic and Description
 
-A Telegram and MAX bot for NSU applicants, with an administration panel for project maintainers.
-The purpose of the bot is to provide consultations to applicants on admission and study-related questions at the university.
-The bot will also help applicants track their position on admission ranking lists, while the administration panel will help maintain the knowledge base, FAQ, abbreviation expansions, project data, and usage statistics.
+A consultant for NSU applicants and first-year students, available in Telegram, MAX and on the web, with an administration panel for the people who maintain its content.
+
+The bot answers questions about admission and about what happens right after it — enrolment paperwork, dormitory check-in, how classes are organised. It also lets an applicant track their position in the admission ranking lists. The administration panel is how the knowledge base, the FAQ, abbreviation expansions and answer policy are kept correct — by university staff, not only by the development team.
 
 ## What Problem Are We Solving?
 
-The process of entering a university is a complex and stressful stage in an applicant’s life.
-Information about admission and studying at NSU is currently scattered across different sections of the website, so finding it requires time and persistence. Many applicants cannot find answers to their questions or are not even aware of the university’s opportunities — for example, scholarship programs, what life in the dormitory is like, or which documents need to be submitted.
-In addition, tracking one’s position in the ranking lists becomes a routine process: the applicant has to open the website several times a day, find the right page, enter their applicant identifier, and manually check whether their position has changed.
-This increases anxiety levels, worsens sleep, and overall makes this important stage of admission even more stressful.
-If the situation does not change, the university risks losing potential students who either cannot access information about its advantages or simply get tired of the complicated admission process.
-Project maintainers also need a convenient way to keep the bot’s knowledge up to date: add and update documents in the knowledge base, manage FAQ entries, maintain abbreviation expansions, review project data, and analyze statistics about user questions without editing internal storage manually.
+Entering a university is a stressful stage, and the information an applicant needs is not in one place. That much was clear from the start. What we learned by working the admissions consultation phone line in summer 2026 is more specific, and it changes the problem statement.
 
-## What Scenario (Algorithm) Is Proposed to Solve the Problem With the Developed Software?
+**Roughly half of the questions people actually ask have no answer on the NSU website at all.** Not "hard to find" — absent. Where to go first when checking into the dormitory, what to bring from the military registration office, how to sign a tuition contract, whether there is someone in the study group to contact when you fall ill. This knowledge exists only in the heads of the staff who perform these procedures. No amount of improving search over the website will surface it; it has to be collected from people and written down.
 
-### Searching for Information on the Website
+The second finding: **passing scores are almost never the reason someone calls.** They are looked up on the website. What people ask instead is personal — "I have this many points, where do I get in?" That is a different question, and answering it requires computing against structured data rather than retrieving a document.
 
-From a technological perspective, answering questions will be implemented using RAG (Retrieval-Augmented Generation) — an approach in which the bot first searches for relevant documents in the knowledge base and then generates a clear and accurate answer based on them.
-Instead of the classic website search and navigating through different sections, the following scenario is proposed:
+Third: tracking one's position in the ranking lists is a routine chore. The applicant opens the website several times a day, finds the page, enters their identifier and checks whether anything moved. It raises anxiety and adds nothing.
 
-1. Open the Telegram bot.
-2. Ask the question of interest.
-3. Receive a ready-to-read answer in a convenient format.
+And for the people maintaining the product: keeping answers correct must not require a developer. Every correction that goes through a pull request is a correction that waits.
 
-The same scenario should also be available through the MAX bot.
+## What Scenario Is Proposed to Solve the Problem
 
-### Tracking Position in the Ranking List
+### Answering a question
 
-With our bot, there will be no need to open the website and check your position several times a day — you will simply:
+The answer is assembled in layers, cheapest first:
 
-1. Provide your applicant identifier in the bot.
-2. Receive notifications about changes in the list.
+1. A curated exact answer from the FAQ, if the question is one of the frequent ones.
+2. Retrieval over the knowledge base (RAG) for everything documented.
+3. Generation by a language model with access to structured data through tools — for example, passing scores are read from the database, not invented.
 
-### Administering Project Data
+If none of the layers has grounds for an answer, the bot says so and routes the person to a specific member of staff. An invented route is more dangerous than an invented fact, because nobody can check it against a document.
 
-The project also includes an administration panel for maintainers. Through it, administrators will be able to manage the data used by the bot: add documents to the knowledge base, update FAQ entries, maintain abbreviation expansions, and perform other content administration tasks. The panel will also collect and display statistics about user questions, including question types, their number, and other usage metrics.
+### Personal questions about chances
+
+The bot has a structural advantage here over both the website and a human consultant: it can compare an applicant's score against previous years' passing scores across all programmes instantly. The conservative form of this feature shows the numbers and the gap without predicting the outcome. Where the wording is agreed with the admissions office, it may also state whether chances are high or low — always with the caveat that nothing is guaranteed, and with paid enrolment mentioned as a fallback.
+
+### Tracking position in the ranking list
+
+The applicant gives their identifier once and receives notifications when their position changes. No repeated visits to the website.
+
+### Maintaining content
+
+University staff — not only the development team — edit answers through the administration panel: drafts, approval, version history. Every record carries where it came from, who confirmed it and when, because admission rules change from year to year. Automatic extraction may fill empty records and propose changes for review, but never overwrites a record a human has confirmed.
+
+## Answer Policy
+
+Some questions require not a correct fact but a correct way of answering, and this is a product requirement rather than a matter of tone.
+
+The admissions office asked explicitly that consultants **not recommend** which programme to choose — only describe how the options differ. The same restraint applies to the bot, more strictly: it speaks on behalf of the university, to thousands of people, verbatim, and its answer can be screenshotted and forwarded.
+
+The principle we build on: **show data, describe options, explain mechanisms — but do not predict and do not choose for the person.** Anything outside what has been confirmed is an honest hand-off to a member of staff.
 
 ## What Is the Expected Result of the Project?
 
-A Telegram and MAX bot that will answer users’ questions about admission and studying at NSU, send notifications when their position on the admission list changes, and provide an administration panel for maintaining the project’s knowledge base, related data, and question statistics.
+The previous year produced a working system that never reached a single real user. So the result is not stated as a list of features this time.
+
+**The result is a product people use.** Concretely: it works publicly with live users well before the admission campaign, on topics that matter year-round; content is corrected by university staff without a release; answer quality is measured automatically on every change rather than reviewed by hand; and by the time the campaign starts, the system has been running for months instead of debuting.
 
 ## Key Features
 
-1. Answering users’ questions about admission and studying at NSU in Telegram and MAX.
-2. Notifying users about changes in their position in the ranking list.
-3. Administering the knowledge base, FAQ, abbreviation expansions, and other project data through an admin panel.
-4. Collecting statistics about user question types, question counts, and other usage metrics.
-5. Increasing NSU’s attractiveness compared to other universities.
+1. Answering questions about admission and about the first weeks that follow, in Telegram, MAX and on the web.
+2. Procedural knowledge that exists nowhere else in written form — collected from the staff who own each procedure.
+3. Personal comparison of an applicant's scores against previous years' passing scores.
+4. Notifications about changes in position in the ranking lists.
+5. A content platform where university staff maintain answers themselves, with provenance and approval.
+6. Automatic evaluation of answer quality, and guardrails that make the bot decline and route rather than improvise.
