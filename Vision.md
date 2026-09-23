@@ -40,7 +40,7 @@ The applicant gives their identifier once and receives notifications when their 
 
 ### Maintaining content
 
-University staff — not only the development team — edit answers through the administration panel: drafts, approval, publication and version history. For each procedure, the team identifies its owner, obtains an answer, records its source, the person and date of confirmation, and its validity period. The same fields are kept for routing records: topic, responsible department or role, contact channel, source, confirmation and expiry. Automatic extraction may fill empty records and propose changes for review, but never overwrites a record a human has confirmed. Published records update the retrieval index; previous versions can be restored.
+University staff — not only the development team — edit answers through the administration panel: drafts, approval, publication and version history. For each procedure, the team identifies its owner, obtains an answer, records its source, the person and date of confirmation, and its validity period. The same fields are kept for routing records: topic, responsible department or role, contact channel, source, confirmation and expiry. An expired record cannot be used as confirmed until it is checked again. Automatic extraction may fill empty records and propose changes for review, but never overwrites a record a human has confirmed. Published records update the retrieval index; previous versions can be restored.
 
 ## Answer Policy
 
@@ -59,7 +59,7 @@ The previous year produced a working system that never reached a single real use
 ## Key Features
 
 1. Answering questions about admission and about the first weeks that follow, in Telegram, MAX and on the web.
-2. Procedural knowledge that exists nowhere else in written form — collected from the staff who own each procedure.
+2. Procedural knowledge missing from public sources — collected and confirmed with the staff who own each procedure.
 3. Personal comparison of an applicant's scores against previous years' passing scores.
 4. Notifications about changes in position in the ranking lists.
 5. A content platform where university staff maintain answers themselves, with provenance and approval.
