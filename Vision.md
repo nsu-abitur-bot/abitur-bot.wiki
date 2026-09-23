@@ -10,7 +10,7 @@ The bot answers questions about admission and about what happens right after it 
 
 Entering a university is a stressful stage, and the information an applicant needs is not in one place. That much was clear from the start. What we learned by working the admissions consultation phone line in summer 2026 is more specific, and it changes the problem statement.
 
-**Roughly half of the questions people actually ask have no answer on the NSU website at all.** Not "hard to find" — absent. Where to go first when checking into the dormitory, what to bring from the military registration office, how to sign a tuition contract, whether there is someone in the study group to contact when you fall ill. This knowledge exists only in the heads of the staff who perform these procedures. No amount of improving search over the website will surface it; it has to be collected from people and written down.
+**In the calls we handled in summer 2026, roughly half of the questions had no answer on the NSU website.** Not "hard to find" — absent from that public source. Where to go first when checking into the dormitory, what to bring from the military registration office, how to sign a tuition contract, whether there is someone in the study group to contact when you fall ill. This knowledge is often missing from public sources and known primarily to the staff who perform these procedures. No amount of improving search over the website will surface it; it has to be collected from the people responsible, confirmed and written down.
 
 The second finding: **passing scores are almost never the reason someone calls.** They are looked up on the website. What people ask instead is personal — "I have this many points, where do I get in?" That is a different question, and answering it requires computing against structured data rather than retrieving a document.
 
@@ -28,11 +28,11 @@ The answer is assembled in layers, cheapest first:
 2. Retrieval over the knowledge base (RAG) for everything documented.
 3. Generation by a language model with access to structured data through tools — for example, passing scores are read from the database, not invented.
 
-If none of the layers has grounds for an answer, the bot says so and routes the person to a specific member of staff. An invented route is more dangerous than an invented fact, because nobody can check it against a document.
+If none of the layers has grounds for an answer, the bot says so. It offers a route to a responsible department only when that route has been confirmed and is current; otherwise it explicitly says that it does not know whom to contact. An invented route is more dangerous than an invented fact, because nobody can check it against a document.
 
 ### Personal questions about chances
 
-The bot has a structural advantage here over both the website and a human consultant: it can compare an applicant's score against previous years' passing scores across all programmes instantly. The conservative form of this feature shows the numbers and the gap without predicting the outcome. Where the wording is agreed with the admissions office, it may also state whether chances are high or low — always with the caveat that nothing is guaranteed, and with paid enrolment mentioned as a fallback.
+The bot has a structural advantage here over both the website and a human consultant: it can compare an applicant's score against previous years' passing scores across all programmes instantly. The feature shows historical passing scores and the gap between them and the applicant's score, without predicting the outcome. Qualitative estimates such as "high" or "low" chances require separately agreed wording and criteria from the admissions office before they can be offered. Paid enrolment may be shown as an available option where the data supports it; it is not a mandatory recommendation triggered by a score threshold.
 
 ### Tracking position in the ranking list
 
@@ -40,15 +40,15 @@ The applicant gives their identifier once and receives notifications when their 
 
 ### Maintaining content
 
-University staff — not only the development team — edit answers through the administration panel: drafts, approval, version history. Every record carries where it came from, who confirmed it and when, because admission rules change from year to year. Automatic extraction may fill empty records and propose changes for review, but never overwrites a record a human has confirmed.
+University staff — not only the development team — edit answers through the administration panel: drafts, approval, publication and version history. For each procedure, the team identifies its owner, obtains an answer, records its source, the person and date of confirmation, and its validity period. The same fields are kept for routing records: topic, responsible department or role, contact channel, source, confirmation and expiry. Automatic extraction may fill empty records and propose changes for review, but never overwrites a record a human has confirmed. Published records update the retrieval index; previous versions can be restored.
 
 ## Answer Policy
 
 Some questions require not a correct fact but a correct way of answering, and this is a product requirement rather than a matter of tone.
 
-The admissions office asked explicitly that consultants **not recommend** which programme to choose — only describe how the options differ. The same restraint applies to the bot, more strictly: it speaks on behalf of the university, to thousands of people, verbatim, and its answer can be screenshotted and forwarded.
+The admissions office asked explicitly that consultants **not recommend** which programme to choose — only describe how the options differ. This is the confirmed rule. The same restraint applies to the bot, more strictly: it speaks on behalf of the university, to thousands of people, verbatim, and its answer can be screenshotted and forwarded.
 
-The principle we build on: **show data, describe options, explain mechanisms — but do not predict and do not choose for the person.** Anything outside what has been confirmed is an honest hand-off to a member of staff.
+Other rules have a different status. Showing historical scores without predicting admission reflects the practice observed on the consultation line and is the conservative product proposal until the admissions office confirms exact wording. Mentioning paid enrolment when appropriate is also a proposed response pattern, not an approved mandatory assertion. Each rule in the content platform must state whether it is **confirmed**, **observed practice** or **proposed**, with its source, confirmer and date where applicable. Only confirmed rules become mandatory answer checks. Anything outside what has been confirmed is answered with grounded facts or an honest statement of uncertainty; a hand-off is offered only through a confirmed route.
 
 ## What Is the Expected Result of the Project?
 
