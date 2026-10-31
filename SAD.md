@@ -2,16 +2,16 @@
 
 ## 0. Authors
 
-- **Marat Timofeev** — Team Lead & Principal Solution Architect; Full-stack Developer; Database Infrastructure Architect; RAG & Graph Memory Architect; Technical Visionary & Innovation Lead.
-- **Maxim Vylegzhanin** — Lead DevOps Engineer; Containerization & Orchestration Specialist; Messaging Platforms Integration (Telegram, MAX).
-- **Mikhail Deshin** — Backend & Data Architecture Lead; Data Engineer; PostgreSQL Database Administrator; LLM Integration & Multi-Model Orchestrator.
-- **Alexander Ermakov** — Data Chunking & Preprocessing Specialist; Knowledge Base Manager; Technical Documentation Lead & Presentation Strategist.
+- **Marat Timofeev** — technical architecture and integration decisions.
+- **Maxim Vylegzhanin** — deployment, infrastructure and Telegram/MAX integration.
+- **Mikhail Deshin** — backend, API and PostgreSQL data access.
+- **Alexander Ermakov** — knowledge preparation and quality checks for data and answers.
 
 ## 1. Goals and limitations
 
 This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software-Requirements-Specification), [Risk-table](Risk-table) and the [Release plan](План-релиза). Release 1 serves applicants in Telegram/MAX and staff through the administration panel. Release 2 adds the extended content/operations workflow and historical-score comparison; an nsu.ru widget requires agreement with the website owners.
 
-**Implementation baseline (2026-10-24)**: backend [`859d4d6`](https://github.com/nsu-abitur-bot/abitur-bot/tree/859d4d65050f224ae63d7dd921c2c78960e46251), web [`31b5536`](https://github.com/nsu-abitur-bot/abitur-web/tree/31b5536ebd5fc33d0fa3bb50d14bec325d65631d). “Current” below means present in reviewed source, not verified in production. “Target” denotes the design required by this year's releases. Publishing this document does not implement those capabilities.
+**Source review (2026-10-31)**: backend [`ba4f931`](https://github.com/nsu-abitur-bot/abitur-bot/tree/ba4f9315d4d2ef4da2a2bb45c3983a953cc4446a), scoped to indexing, document persistence, cache loading, answer routing and Compose. Frontend observations retain the earlier [`31b5536`](https://github.com/nsu-abitur-bot/abitur-web/tree/31b5536ebd5fc33d0fa3bb50d14bec325d65631d) review from 2026-10-24. Implemented behaviour below is source evidence; the selected publication protocol and deployment diagrams specify work to deliver by the indicated release. Runtime behaviour and production deployment were not tested in this review.
 
 ### 1.1 Key functional requirements
 
@@ -81,7 +81,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 **Release 1**: Staff correct confirmed sources through the panel, record source/confirmation/validity and verify the result in both messengers. Confirmation can be recorded alongside the source.
 
-**Release 2 decision**: Extend Nuxt/FastAPI with the target lifecycle: draft → confirmation/approval → publication → indexing → visible serving revision, with history and rollback. Persist authoritative sources and immutable revision history in PostgreSQL, retaining enough material to rebuild indexes. Procedure/route records include owner/source, confirmer/date and validity. Enforce content permissions and publication state in the API. These are target capabilities, not existing model/table claims.
+**Decision**: Store immutable confirmed source revisions in PostgreSQL, prepare the index before activating a publication and make the active version explicit to bot/API. Section 4.4 specifies editorial states, process refresh and failure recovery. This gives staff a traceable correction/rollback path and keeps unfinished content out of answers; the full workflow is Release 2.
 
 ### 2.4 Efficient Knowledge Retrieval (FAQ vs. RAG)
 
@@ -93,7 +93,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 **Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS UC-4, UC-6).
 
-**Decision**: In Release 1, inspect parser output and required confirmations before ingestion; preserve the last valid source on failure. Release 2 integrates extraction into the draft/approval/history workflow and publishes LightRAG updates from versioned sources. Persist index-update state separately and support retry/rebuild. SQL and file-backed LightRAG are not one transaction; existing failure handling does not prove this complete recovery workflow.
+**Decision**: Extraction creates a candidate for review. Release 1 uses confirmed sources and controlled updates; Release 2 builds isolated index generations from an approved manifest. The implemented indexer from PR #340 preserves old document references on add/readiness failure and safely handles shared chunks. Section 4.4 defines the publication boundary and durable recovery still to implement.
 
 ### 2.6 Transparency and Quality Control (Audit Logs)
 
@@ -105,7 +105,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.8 Regression Testing and Quality Benchmarking
 
-**Decision**: Version reference scenarios/baselines and associate runs with application/content/model configuration. Only confirmed answer-policy rules become mandatory policy assertions; factual checks, unsafe-routing cases, expiry and failure behaviour still need coverage. Retain actual per-case outcomes and distinguish offline integration from live quality. The current evaluation page uses incompatible fields and fixed fallback metrics; align it with the report before using it as release evidence.
+**Decision**: Version reference scenarios/baselines and associate runs with application/content/model configuration. Only confirmed answer-policy rules become mandatory policy assertions; factual checks, unsafe-routing cases, expiry and failure behaviour still need coverage. Retain actual per-case outcomes and distinguish offline integration from live quality. The frontend review from 2026-10-24 found incompatible report fields and fixed fallback metrics. Validate the active frontend revision against actual report data before using it as release evidence.
 
 Trace checks to SRS: UC-1/UC-2 cover answers, onboarding and policy; UC-4/UC-5/UC-6 cover publication, expiry and rollback; UC-9/UC-10 cover access; UC-7/UC-8 cover feedback/evaluation; UC-3 belongs to Release 3. Release 1 checks basic staff corrections, confirmed answers and quality reports. Full content approval/history/rollback and automated content/model gates belong to Release 2, together with comparison and the conditional widget; ranking belongs to Release 3. Offline CI already exists; automatic production promotion is Release 2 work.
 
@@ -119,10 +119,10 @@ The current system has separate bot, API and scheduler processes, shared Postgre
 Telegram (`bot/telegram_bot.py`, aiogram) and MAX (`bot/max_bot.py`, maxapi) delegate commands/questions to `bot/core.py`; adapters handle delivery/formatting. Commands include `/start`, `/track`, `/untrack`, `/reset` and `/feedback`. Release 1 onboarding exposes released capabilities; tracking is enabled for Release 3. If agreed for Release 2, widget requests reuse product orchestration through a dedicated API boundary without staff JWT credentials.
 
 **FAQ Module** (`faq/`).
-Current matching returns curated answers before retrieval/generation. Target publication propagates eligible revisions to every serving process and excludes expired/unconfirmed procedural content. Reloading the API singleton alone does not refresh the bot singleton.
+Current matching returns curated answers before retrieval/generation. FAQ changes currently reload only the API process handling the mutation. The selected revision check in section 4.4.2 refreshes every serving process and excludes expired/unconfirmed procedural content.
 
 **Abbreviation Expander Module** (`abbrev/`).
-Current expansion precedes FAQ/retrieval and supports domain matching. Published changes require cross-process refresh under the target workflow.
+Current expansion precedes FAQ/retrieval and supports domain matching. API mutations reload the local expander; bot/API startup loads separate SQL snapshots. Cross-process revision checks follow section 4.4.2.
 
 **Classification Module**.
 Current model-assisted classification assigns topics to input logs. A topic classification does not confirm an answer or contact route.
@@ -131,10 +131,10 @@ Current model-assisted classification assigns topics to input logs. A topic clas
 Provider implementations and profiles (`CHAT`, `GRAPH`, `PARSER`, `VISION`, `INTENT`, `TITLE`, `EMBEDDING`) are separate from product logic. **Product orchestration** is in `pipeline/llm_client.py`, versioned prompts in `pipeline/prompts.py`, and tools in `pipeline/tools/`. The existing SQL admission-score tool is a foundation for Release 2, not the complete comparison/clarification experience. Target policy records resolve to a known serving version; maintaining response rules must not require ad hoc developer prompt edits.
 
 **RAG Module** (`rag/`).
-`rag/retriever.py` wraps LightRAG with optional Corrective RAG in `rag/crag.py`. CRAG uses faculty/programme reference data, filters/grades evidence and can retry a reformulated query. `rag/loader.py` handles ingestion. Retrieval failure differs from an empty result. There is no active parallel ChromaDB retrieval path; leftover dependencies are not architecture.
+`rag/retriever.py` wraps LightRAG with optional Corrective RAG in `rag/crag.py`. CRAG uses faculty/programme reference data, filters/grades evidence and can retry a reformulated query. `rag/loader.py` handles ingestion; `api/services/document_indexer.py` coordinates version replacement for uploads/updates. Retrieval failure differs from an empty result. There is no active parallel ChromaDB retrieval path; leftover dependencies are not architecture.
 
 **Knowledge Graph Module (LightRAG)**.
-`rag/graph_memory.py` manages graph and built-in vector storage. Default storage is file-backed; optional `LIGHTRAG_STORAGE=postgres` moves KV/document-status data to PostgreSQL, while graph/vectors remain files. Target confirmed source records are authoritative and indexes must be rebuildable. Until recovery is demonstrated, back up both SQL data and LightRAG files.
+`rag/graph_memory.py` manages graph and built-in vector storage. Default storage is file-backed; optional `LIGHTRAG_STORAGE=postgres` moves KV/document-status data to PostgreSQL, while graph/vectors remain files. The chosen source-revision store is authoritative; section 4.4 specifies generation rebuilding and visibility. Current code has process-local locks and file-signature/cache-marker refresh, which do not establish cross-process publication isolation. Keep SQL and file backups until rebuilding is verified.
 
 **Parser Module** (`parser/`).
 Sources include NSU pages, rankings, historical passing scores and PDF/vision extraction. Target parser output is a reviewable proposal. Ranking parsing is required for Release 3; other parsers develop according to selected topics rather than blocking all Release 1 work.
@@ -163,6 +163,32 @@ Current Nuxt pages serve administration of content, references, conversations, f
 **Testing / Evaluation Module** (`evals/`).
 Current evaluation invokes product `ask_local_llm`, including FAQ/abbreviation/tool paths. YAML v1, assertions, optional judge, baseline and offline CI exist. API-triggered evaluation is live and uses configured services; offline fixtures run in a separate process. Eight current cases lack owner confirmation. Target evidence requires confirmed coverage, correct UI reporting and checks for content/model changes as well as code.
 
+#### 3.1.1 Component diagram
+
+The diagram shows the selected publication design. The publication worker, version registry and revision-aware caches are additions; the messenger adapters, answer pipeline, staff API and stores already exist.
+
+```mermaid
+flowchart TB
+    Applicants["Applicants: Telegram / MAX"] --> Bot["Messenger adapters and BotCore"]
+    Bot --> Answers["Answer pipeline"]
+    Staff["University staff"] --> Panel["Nuxt staff panel"]
+    Panel --> API["FastAPI: authentication and content"]
+    API --> SQL[("PostgreSQL: content, confirmations and published revision")]
+    API -. "publication job: Release 2" .-> Worker["Publication worker"]
+    Worker --> SQL
+    Worker --> Snapshots[("LightRAG workspaces: serving and staging")]
+    Worker --> Models
+    Answers --> Cache["Local FAQ, abbreviations and policy snapshot"]
+    Cache -. "revision check: design" .-> SQL
+    Answers --> Retrieval["Retrieval and CRAG"]
+    Retrieval --> Snapshots
+    Answers --> Models["Model and embedding providers"]
+    Answers --> Tools["Structured-data tools"]
+    Tools --> SQL
+    Answers --> Redis[("Redis: conversation context")]
+    Answers --> SQL
+```
+
 ### 3.2 Deployment
 
 Backend Compose defines `bot`, `api`, `scheduler`, `postgres`, `redis`; Nuxt is separate. These are three application processes plus two data services. Bot bootstrap performs schema/migration/seed work; deployment must control ordering instead of assuming safe independent initialisation by every process.
@@ -175,8 +201,46 @@ Backend Compose defines `bot`, `api`, `scheduler`, `postgres`, `redis`; Nuxt is 
 - PostgreSQL/Redis remain internal. Bot/API share LightRAG storage as required; additional replicas need demonstrated cache/storage coordination.
 - Release 1 uses documented manual deployment/recovery and smoke/quality checks. Release 2 adds outbound retrieval of deployment jobs/artifacts, automatic promotion after checks, a separate test environment and one-command rollback.
 - Scheduler/ranking activation is required for Release 3; Release 1 content maintenance, expiry and messenger answers operate independently.
+- Release 2 adds a publication worker consuming durable SQL jobs, with one fenced writer per knowledge base and versioned workspaces on the shared volume. It runs independently of the seasonal ranking scheduler.
 
 **Current limitations**: Compose publishes `8000:8000` on host interfaces. Protected administrative HTTPS and basic recovery need launch verification; widget topology and automatic production delivery belong to Release 2. PostgreSQL/Redis have no host-published ports. The reviewed backend workflow performs PR checks, including offline evals; it is not a production deployment pipeline. Actual deployment health, network approvals, restore and alert ownership remain launch checks.
+
+#### 3.2.1 Deployment diagram
+
+This is the selected deployment layout. Existing Compose defines bot/API/scheduler, PostgreSQL and Redis and shares the data directory between bot and API. Protected HTTPS and the Release 2 publication worker are deployment work; actual server exposure has not been checked.
+
+```mermaid
+flowchart TB
+    Messengers["Telegram / MAX APIs"] <--> Bot
+    Staff["Staff browser"] --> HTTPS["HTTPS proxy: deployment requirement"]
+    HTTPS --> UI["Nuxt staff panel"]
+    HTTPS --> API
+    subgraph Server["University server: application and storage boundary"]
+        HTTPS
+        UI
+        subgraph App["Application processes"]
+            Bot["bot: one polling owner per token"]
+            API["api: FastAPI"]
+            Scheduler["scheduler: rankings, Release 3"]
+            Worker["publication worker: Release 2"]
+        end
+        SQL[("PostgreSQL: internal network")]
+        Redis[("Redis: internal network")]
+        Volume[("Shared LightRAG volume: versioned workspaces")]
+        Bot --> SQL
+        API --> SQL
+        Scheduler --> SQL
+        Worker --> SQL
+        Bot --> Redis
+        API --> Redis
+        Bot --> Volume
+        API --> Volume
+        Worker --> Volume
+    end
+    Bot --> Providers["External model / embedding providers"]
+    API --> Providers
+    Worker --> Providers
+```
 
 ## 4. Key architectural elements
 
@@ -192,6 +256,56 @@ Backend Compose defines `bot`, `api`, `scheduler`, `postgres`, `redis`; Nuxt is 
 
 **Current versus target failure handling**: pipeline history reads/writes catch Redis failures, so the older Risk-table statement that every answer necessarily fails without Redis no longer describes this layer accurately. Bot commands/session resolution, API status and other dependencies need separate failure checks. Retrieval outage has a distinct code path, but checking tool invocation alone does not prove a successfully grounded tool answer. Complete graceful degradation, confirmation/expiry enforcement and safe FAQ-only operation require release validation.
 
+#### 4.1.1 Question-to-answer diagram
+
+The existing abbreviation → FAQ → retrieval/CRAG → generation/tools path is retained. Version checks and pinned publication snapshots below specify the selected serving protocol; they are not yet implemented in the reviewed pipeline.
+
+```mermaid
+sequenceDiagram
+    actor User as Applicant
+    participant Bot as Messenger / pipeline
+    participant SQL as PostgreSQL registry
+    participant Cache as Local content snapshot
+    participant History as Redis context
+    participant RAG as LightRAG / CRAG
+    participant LLM as Model provider
+    participant Tools as Data tools
+    User->>Bot: Question
+    Bot->>Bot: Validate input and request limits
+    Bot->>SQL: Read published revision and validity
+    alt Registry unavailable or snapshot revoked
+        Bot-->>User: Explain temporary limitation
+    else Eligible published revision
+        Bot->>Cache: Reuse or load the matching revision
+        Bot->>History: Read optional conversation context
+        History-->>Bot: Context or unavailable
+        Bot->>Cache: Expand abbreviations and match eligible FAQ
+        alt Suitable FAQ hit
+            Cache-->>Bot: Confirmed answer
+        else Retrieval or structured facts needed
+            Bot->>RAG: Query the pinned serving workspace
+            RAG-->>Bot: Evidence, no match or retrieval failure
+            Bot->>LLM: Question, evidence or tools-only mode, policy
+            opt Model requests an allowed tool
+                LLM-->>Bot: Tool call and arguments
+                Bot->>Tools: Validated query
+                Tools->>SQL: Read domain data
+                SQL-->>Tools: Facts or missing data
+                Tools-->>Bot: Tool result
+                Bot->>LLM: Tool result
+            end
+            LLM-->>Bot: Answer or provider failure
+            Bot->>Bot: Check grounding or use an honest limitation and eligible route
+        end
+        Bot->>SQL: Recheck expiry and withdrawals before delivery
+        Bot->>Bot: Discard an ineligible answer or apply safe fallback
+        Bot-->>User: Formatted answer or limitation
+        opt History storage is available
+            Bot->>History: Store conversation context
+        end
+    end
+```
+
 ### 4.2 Admission ranking parsing and tracking
 
 Subscription → source fetch/parse → comparison with the last successful snapshot → SQL commit for positions/outbox → messenger delivery → sent/failed update. Failed fetches must not replace valid snapshots with empty lists. Durable retry exists, but send-then-mark crashes and concurrent workers may duplicate delivery; exactly-once semantics are not claimed.
@@ -204,17 +318,80 @@ The evaluator selects static YAML scenarios, runs the product pipeline with boun
 
 Target quality checks link anonymised real questions, owner confirmations and policy status to the release dataset. Controlled live runs assess model/content quality and budgets. Record dataset/model/application/content revisions and compare compatible configurations.
 
-Current web `/testing` expects `accuracy`, `recall`, `avg_latency`, `summary` and inserts fixed positive fallbacks; these are not measurements. Align this contract and remove misleading defaults before using the page for acceptance. Durable run history and safe concurrent-start control are target work, not guarantees of current Redis last-result/background-task handling.
+The historical frontend check found `/testing` fields and positive fallbacks inconsistent with the evaluator report. Check the active frontend revision before acceptance and display measured report values. Durable run history and safe concurrent-start control need separate validation.
 
 ### 4.4 Knowledge base administration via Web GUI
 
-Release 1 covers administrator correction of a confirmed source, index update and verification in both messengers; source/confirmation/validity are retained. The extended flow below belongs to Release 2.
+The selected lifecycle separates editorial approval, index construction and the version served to applicants. The decision is to store authoritative source text, provenance, confirmation, validity and publication metadata in PostgreSQL, with LightRAG workspaces as rebuildable search derivatives. Persisting canonical source revisions and the publication registry requires new schema and service work.
 
-Release 2 target flow: editor correction/parser proposal → versioned draft → procedure-owner confirmation and authorised approval → publication → index update → propagation to all serving processes → measured answer change. Rollback restores a valid source version and updates indexes/caches. Extraction cannot overwrite human-confirmed content.
+Release 1 keeps administrator-operated confirmed corrections and basic propagation to both messengers. Release 2 adds the full lifecycle, immutable source history, isolated index generations and automatic recovery described below.
 
-Procedural/route records carry source, owner/confirmer, dates and validity. Expired records return for rechecking and are excluded as confirmed even if background refresh is delayed. Policies retain status/version history; publication mechanics do not make unconfirmed wording mandatory policy.
+#### 4.4.1 Content states and responsibility
 
-Current CRUD, SQL metadata, local FAQ/abbreviation reload and LightRAG updates are building blocks, not the whole workflow. Persist publication/index state, retry failures and expose the serving revision. Verify the full cycle with a university editor and a second serving process; HTTP success alone is insufficient.
+In the full Release 2 workflow each edit creates a new immutable revision; the last eligible published revision remains available while its replacement is prepared.
+
+| State | Who changes it and under what condition | Serving effect |
+| --- | --- | --- |
+| `draft` | Administrator, or content editor in Release 2, records text and provenance | Hidden from applicant answers |
+| `in_review` | Author submits a complete revision to the procedure owner | Hidden; correction returns it to draft |
+| `approved` | Procedure owner confirms substance and validity; authorised administrator records approval | Eligible for publication preparation |
+| `published` | Publisher activates a verified index/content snapshot after access and validity checks | Available through the active publication |
+| `superseded` | Successful replacement activates a newer revision | Retained as history; new requests use the replacement |
+| `expired` | Validity deadline passes; the serving check enforces it even if a worker is delayed | Excluded until a new confirmation and publication |
+| `withdrawn` | Authorised administrator revokes content or confirmation with a reason | Revocation blocks affected serving snapshots immediately |
+
+The procedure owner supplies domain confirmation; the administrator performs the authorised application action. A rejection returns the submitted revision to `draft` with a reason. Editing an approved revision creates a new draft and requires renewed confirmation. Rechecking expired content creates a new confirmed revision. A rollback publishes a still-valid historical source revision through the same checks and creates a new publication number and fresh workspace; a workspace awaiting deletion is never reactivated.
+
+Index jobs have separate states: `queued`, `indexing`, `ready`, `failed`; obsolete artifacts can additionally await cleanup. An index failure does not revoke the last valid published content or falsely label a draft as published. The current `Document.status` strings describe operational document checks/indexing; they do not implement these editorial states.
+
+**Alternatives considered:** direct overwrite is simple but loses confirmation/history; in-place drafts can leak into serving. Separate source revisions and an explicit publication action preserve both auditability and the last working answer.
+
+#### 4.4.2 Propagation to bot and API
+
+**Decision:** PostgreSQL is the durable publication registry. Each published content change advances a monotonic revision in the same SQL transaction as the source/pointer update. Before answering, each bot/API process reads that revision and reuses only a matching local snapshot. A changed revision triggers a consistent SQL reload of FAQ, abbreviations, reference/policy data and a fresh graph handle as applicable. The loader must distinguish an empty dataset from a database failure; the current low-level `get_all` methods can return an empty list after an error. Load into a new object, then swap the local reference; each request pins one snapshot for its lifetime. Record the served revision with the answer trace.
+
+The initial Release 1 implementation can use this registry for confirmed mutable SQL rows and a controlled RAG-update gate. The Release 2 registry points to immutable content manifests and isolated graph workspaces. These are selected additions; current FAQ/abbreviation CRUD refreshes only its own API singleton, and bot/API preload separate objects at startup. Graph file-signature checks and the cache-clear marker already help graph refresh but do not acknowledge a published revision across every process.
+
+Direct API-local reload, mandatory process restarts and Redis Pub/Sub alone were considered. Reading the durable revision before a request avoids a lost-notification gap and does not require Redis for content correctness. Pub/Sub may later be a wake-up optimisation. On restart a process loads the latest publication from SQL; its acknowledgment records the revision and last success. The panel distinguishes SQL activation from acknowledgment by each registered serving process. A stale or failed process must reload successfully before serving a new request.
+
+If SQL cannot establish the current eligible revision or snapshot loading fails, explain temporary unavailability instead of claiming a cached revision is current. Redis failure can remove optional dialog history while the content registry remains available. Treat dialog history as conversational context; discard earlier assistant evidence tied to withdrawn/expired revisions. Recheck confirmation expiry and withdrawals before delivery; discard answers made ineligible during processing.
+
+**Release 1 RAG update rule:** serialise writes for each knowledge base, close its RAG-serving gate and drain in-flight RAG requests across bot/API before modifying the shared workspace. Use the indexer, reconcile any failed mutation, reload both processes and check the changed answer before reopening. Eligible FAQ responses may remain available. The cross-process gate, acknowledgments and write lease require implementation; current process-local graph locks do not provide them. Until they exist, source inspection alone cannot establish safe concurrent content publication.
+
+#### 4.4.3 PostgreSQL and LightRAG consistency
+
+**Implemented baseline:** [PR #340](https://github.com/nsu-abitur-bot/abitur-bot/pull/340) adds the shared `api/services/document_indexer.py` used by document uploads and updates:
+
+1. Add content under a new unique `rag_doc_id`.
+2. Wait for the status of that exact document. The current code accepts `processed` or `preprocessed`; `failed` and a readiness timeout prevent switching.
+3. Commit the new `Document.rag_doc_id`, hash and indexed status in PostgreSQL.
+4. Remove the old document using `delete_doc_safe`, preserving shared chunks and repairing their remaining ownership.
+
+This improves failure preservation but leaves publication boundaries to implement. Both candidate and old data can exist in the shared workspace before SQL switching; retrieval does not pin an editorially approved publication. There is no distributed transaction between SQL and files, durable publication-job ledger, cross-process writer lease or compare-and-swap of a source revision in the reviewed indexer.
+
+**Release 2 decision:** apply add → verify → switch → delete to an isolated knowledge-base generation. Keep the currently served workspace immutable. Build a separate workspace from the complete approved source manifest; reference data, FAQ and policy snapshots carry the same publication identifier. Namespace every graph/vector/KV/status store by that workspace, including optional PostgreSQL-backed LightRAG stores. Pass the resolved workspace through retrieval instead of relying on the current fixed `DEFAULT_GRAPH_ID`. Full generation rebuilds cost extra storage, indexing time and model calls, but prevent pending documents or merged graph entities from leaking into answers. Per-chunk filtering in a mutable shared graph cannot establish that isolation.
+
+A durable SQL publication job records the manifest, expected current publication, workspace ID, attempts and failure stage. One worker owns a fenced lease per knowledge base. Build and verify the new workspace outside the SQL transaction, requiring completed `processed` records, expected manifest membership and retrieval/quality checks. `preprocessed` alone is insufficient for the selected publication gate. FAQ-only changes may reuse a valid immutable workspace when its complete graph-source manifest is unchanged; a graph-source change builds a fresh workspace. Activate the immutable manifest/workspace with a SQL compare-and-swap against the expected publication and approved source versions; a conflicting edit requires a new manifest/job. Commit the new pointer, content states, registry revision and cleanup job together.
+
+Readers resolve the workspace through the SQL registry for the whole request. Drain or retain reader leases before removing an obsolete workspace and check every live publication reference to a reused workspace; worker and reader leases have fencing/expiry rules. Route activation and destructive cleanup through a coordinator that validates the current lease and active pointer; an expired worker loses write permission to serving artifacts. Keep workspace paths unique and immutable. Revalidate source eligibility immediately before activation and delivery. A generation expires no later than its earliest included confirmation deadline; a withdrawal makes affected generations ineligible immediately. Build a replacement excluding those sources; until then refuse RAG answers from an invalid generation.
+
+#### 4.4.4 Recovery and verification
+
+The publication worker replays the durable SQL job by its ID and manifest hash. The active SQL pointer and reader/writer leases are checked before every cleanup; retrying a stage must preserve the same logical operation.
+
+| Failure point | Required action |
+| --- | --- |
+| Add fails or remains pending | Keep the existing active pointer; mark/retry the job. Retire failed staging artifacts only after its writer is stopped or fenced |
+| New index is ready but SQL activation fails or the process crashes | Keep it staged; reconcile against the SQL job and current publication before retrying activation or cleanup |
+| Another revision wins the compare-and-swap | Leave the winning publication untouched; rebuild/revalidate the pending change against its new base |
+| SQL activates the new generation but cleanup fails | Serve the new generation; retain the old workspace and retry recorded cleanup after readers release it |
+| One serving process misses the change | Its next request reads the registry and reloads the named snapshot; failed reload blocks that process from stale serving |
+| Active index files are missing/corrupt or SQL and files were restored to different points | Close RAG serving for that knowledge base; rebuild a staged generation from the authoritative confirmed sources and activate it after checks |
+| Content expires or is withdrawn during an answer | Block delivery of affected content, re-evaluate an eligible route/FAQ or return an honest limitation |
+
+Keep SQL and LightRAG backups until rebuilding is demonstrated. Restoration respects source deletion, withdrawal and expiry, and verifies that the manifest, graph IDs, source hashes and confirmation metadata agree before reopening serving. Record failure stage and publication IDs without storing credentials or unnecessary personal data.
+
+Acceptance covers a confirmed correction observed in both messengers and API, a missed notification/process restart, each failure stage above, concurrent edits, shared-chunk preservation, withdrawal/expiry and restoration. Verify the Release 1 controlled update separately from the Release 2 isolated-generation workflow. These checks define implementation acceptance; this document change does not execute them.
 
 ## 5. Platform
 
@@ -302,7 +479,7 @@ Current code has only the first three enum roles. Several content reads require 
 
 - Current schemas, message/file limits and bot rate limits provide controls. Target public chat, uploads and the whole service need validated per-user/global budgets, timeouts and load tests.
 - Treat user/source text as untrusted. Prompt separation and FAQ matching do not prove injection resistance or prevent fabricated routes by themselves.
-- Confirmation, expiry, policy checks and approval add publication/serving controls. Extraction remains a proposal until authorised publication.
+- Apply the source-confirmation, publication and revocation checks in section 4.4 before activation and delivery. Extraction creates a candidate for authorised review.
 - Validate ingestion URLs/file types/sizes and restrict unsafe network access before processing; module separation is not a parser sandbox.
 - Test session isolation, tool arguments and authorisation against adversarial inputs. Supplement profile limits with the request-wide budget in section 6.
 
