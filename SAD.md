@@ -9,34 +9,34 @@
 
 ## 1. Goals and limitations
 
-This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software-Requirements-Specification), [Risk-table](Risk-table) and the [Release plan](План-релиза). The original document structure is retained. The historical title names the existing messenger channels; the target architecture also includes applicant-facing web chat.
+This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software-Requirements-Specification), [Risk-table](Risk-table) and the [Release plan](План-релиза). Release 1 serves applicants in Telegram/MAX and staff through the administration panel. Release 2 adds the extended content/operations workflow and historical-score comparison; an nsu.ru widget requires agreement with the website owners.
 
 **Implementation baseline (2026-10-24)**: backend [`859d4d6`](https://github.com/nsu-abitur-bot/abitur-bot/tree/859d4d65050f224ae63d7dd921c2c78960e46251), web [`31b5536`](https://github.com/nsu-abitur-bot/abitur-web/tree/31b5536ebd5fc33d0fa3bb50d14bec325d65631d). “Current” below means present in reviewed source, not verified in production. “Target” denotes the design required by this year's releases. Publishing this document does not implement those capabilities.
 
 ### 1.1 Key functional requirements
 
-- Grounded answers about NSU admission and the first weeks after enrolment in Telegram, MAX and a standalone web channel (Release 1).
+- Grounded answers about NSU admission and the first weeks after enrolment in Telegram and MAX (Release 1).
 - Procedural knowledge collected from responsible university staff, with provenance, confirmation and expiry; hand-offs only through current confirmed routing records (Release 1).
-- Staff-operated content drafts, approval, publication, version history and rollback without an application release (Release 1).
-- Versioned answer policies with `confirmed`, `observed practice` and `proposed` statuses. The confirmed programme-choice rule prohibits recommending which programme to choose.
+- Basic staff-panel corrections of confirmed sources, visible in both messengers without a code release (Release 1); in-application drafts, approval, version history and content rollback (Release 2).
+- Answer policies with recorded sources and `confirmed`, `observed practice` and `proposed` statuses; a versioned in-application registry is Release 2. The confirmed programme-choice rule prohibits recommending which programme to choose.
 - Product-pipeline evaluation, feedback and measured quality/usage information (Release 1).
-- Embedded nsu.ru widget and personal historical-score comparison, with clarifying questions and no admission prediction (Release 2).
+- Personal historical-score comparison with clarifying questions (Release 2); an embedded nsu.ru widget only after agreement with the website owners.
 - Admission-list tracking by 7-character applicant ID and change notifications (Release 3).
-- Staff authentication and content-only permissions, separate from public applicant access.
+- Staff authentication and existing roles (Release 1); content-only editor permissions (Release 2).
 
 ### 1.2 Non-functional requirements
 
 - **Performance**: Public responses over 30 seconds are failures. Measure the agreed load profile and request-wide model-call/token budget; Release 3 notifications arrive within one hour of the source-list update.
 - **Availability**: Target 99.0% per calendar month for public channels, with documented probes and aggregation rules.
-- **Reliability**: Grounded limited operation or honest refusal on dependency failure; tested rollback and content/index restoration.
+- **Reliability**: Grounded limited operation or honest refusal on dependency failure, manual recovery and SQL/LightRAG backup restoration in Release 1. One-command rollback and verified index rebuilding belong to Release 2.
 - **Scalability**: Demonstrate launch and campaign capacity separately; shared storage and process-local state are explicit constraints.
 - **Extensibility**: Channel/provider adapters reuse common answer and policy logic.
 - **Security**: Server-side authorisation, controlled staff onboarding, isolated conversations and defined personal-data handling.
-- **Operability**: Automated delivery, quality gates and at least two appointed alert recipients with exercised recovery access before launch; no assumed continuous developer staffing.
+- **Operability**: A responsible operator, basic health/error inspection, backups and documented manual deployment/recovery (Release 1). Automated delivery, expanded monitoring/alerts, two alert recipients, one-command rollback and recovery exercises are Release 2.
 
 ### 1.3 Architectural goals
 
-- Extend the modular multi-process core with public web chat and a staff-operated content lifecycle.
+- Support messenger answers and basic staff content corrections in Release 1; extend the content lifecycle in Release 2. A website widget is conditional on website-owner agreement.
 - Make confirmed source records authoritative and retrieval indexes rebuildable derivatives.
 - Keep product orchestration above retrieval, FAQ, data services and providers; evaluate the same orchestration used by the channels.
 - Make content/policy publication visible to every serving process, with failure reporting and recovery.
@@ -54,7 +54,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.1 LLM replaceability
 
-**Goal**: Replace generation, retrieval or PDF-vision providers without rewriting channels or business rules (SRS UC-1-1, section 7.4).
+**Goal**: Replace generation, retrieval or PDF-vision providers without rewriting channels or business rules (SRS UC-1, section 7.4).
 
 **Possible approaches**:
 
@@ -67,7 +67,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.2 Automated answer relevance testing
 
-**Goal**: Accumulate verified improvements after application, model and content changes (SRS UC-5-2).
+**Goal**: Accumulate verified improvements after application, model and content changes (SRS UC-8).
 
 **Analysis**: Retrieval-only tests miss FAQ, abbreviation expansion, tools and policy. Offline integration checks do not establish live-model quality or expert approval.
 
@@ -75,46 +75,48 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.3 Knowledge base administration
 
-**Goal**: University staff correct answers/routes without developers (SRS UC-2-1, UC-2-2, UC-4-1).
+**Goal**: University staff correct answers/routes without developers (SRS UC-4, UC-5, UC-9).
 
 **Analysis**: CRUD screens do not provide provenance, confirmation, expiry, history or a content-only role. SQL persistence alone does not complete publication across LightRAG and process-local caches.
 
-**Decision**: Extend Nuxt/FastAPI with the target lifecycle: draft → confirmation/approval → publication → indexing → visible serving revision, with history and rollback. Persist authoritative sources and immutable revision history in PostgreSQL, retaining enough material to rebuild indexes. Procedure/route records include owner/source, confirmer/date and validity. Enforce content permissions and publication state in the API. These are target capabilities, not existing model/table claims.
+**Release 1**: Staff correct confirmed sources through the panel, record source/confirmation/validity and verify the result in both messengers. Confirmation can be recorded alongside the source.
+
+**Release 2 decision**: Extend Nuxt/FastAPI with the target lifecycle: draft → confirmation/approval → publication → indexing → visible serving revision, with history and rollback. Persist authoritative sources and immutable revision history in PostgreSQL, retaining enough material to rebuild indexes. Procedure/route records include owner/source, confirmer/date and validity. Enforce content permissions and publication state in the API. These are target capabilities, not existing model/table claims.
 
 ### 2.4 Efficient Knowledge Retrieval (FAQ vs. RAG)
 
-**Goal**: Return suitable curated answers quickly and reduce cost without substituting a neighbouring answer (SRS UC-3-1, section 7.2).
+**Goal**: Return suitable curated answers quickly and reduce cost without substituting a neighbouring answer (SRS UC-2, section 7.2).
 
 **Decision**: Preserve abbreviation expansion and semantic FAQ matching before RAG/generation. FAQ hits skip generation but may require embeddings. A similarity threshold does not guarantee 100% accuracy. Target eligibility checks exclude expired/unapproved procedural records from FAQ and retrieval, and policy checks apply across paths. Matching failures, low similarity and dependency outages have distinct outcomes.
 
 ### 2.5 Systematic Knowledge Base Expansion
 
-**Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS UC-2-1, UC-2-3).
+**Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS UC-4, UC-6).
 
-**Decision**: Keep URL/file parsing as a candidate-content producer. Target extraction creates drafts/proposals and never overwrites a human-confirmed revision. Publication updates LightRAG from versioned sources. Persist index-update state separately, preserve the last usable source revision on failure and support retry/rebuild. SQL and file-backed LightRAG are not one transaction; existing failure handling does not prove this complete recovery workflow.
+**Decision**: In Release 1, inspect parser output and required confirmations before ingestion; preserve the last valid source on failure. Release 2 integrates extraction into the draft/approval/history workflow and publishes LightRAG updates from versioned sources. Persist index-update state separately and support retry/rebuild. SQL and file-backed LightRAG are not one transaction; existing failure handling does not prove this complete recovery workflow.
 
 ### 2.6 Transparency and Quality Control (Audit Logs)
 
-**Decision**: Keep request/message logs and add target linkage to serving content/policy revisions, publication history and evaluation configuration. Measure latency, failures and full model usage without treating partial counts as billing totals. Minimise personal data and protect raw traces. Before launch two appointed recipients must be able to receive critical alerts and use the recovery runbook (SRS UC-5-1, sections 6 and 7.3).
+**Decision**: Keep request/message logs and add target linkage to serving content/policy revisions, publication history and evaluation configuration. Measure latency, failures and full model usage without treating partial counts as billing totals. Minimise personal data and protect raw traces. Release 1 needs a responsible operator with basic inspection and manual recovery access; Release 2 adds two alert recipients and recovery exercises (SRS UC-7, sections 6 and 7.3).
 
 ### 2.7 Automated Question Categorization and Analytics
 
-**Decision**: Reuse topic classification/statistics; extend them with the unanswered-question/editor queue and one-action feedback. Define weekly unique users, real-question count, unanswered rate and feedback rate before launch. Anonymised, confirmed real questions expand content and the dataset. Acceptance requires actual usage and staff corrections, not merely a dashboard (SRS UC-1-1, UC-5-1).
+**Decision**: Reuse topic classification/statistics and inspect feedback/unanswered questions in Release 1. Release 2 adds the dedicated editor queue and one-action feedback. Define weekly unique users, real-question count, unanswered rate and feedback rate before launch. Anonymised, confirmed real questions expand content and the dataset. Acceptance requires actual usage and staff corrections (SRS UC-1, UC-7).
 
 ### 2.8 Regression Testing and Quality Benchmarking
 
 **Decision**: Version reference scenarios/baselines and associate runs with application/content/model configuration. Only confirmed answer-policy rules become mandatory policy assertions; factual checks, unsafe-routing cases, expiry and failure behaviour still need coverage. Retain actual per-case outcomes and distinguish offline integration from live quality. The current evaluation page uses incompatible fields and fixed fallback metrics; align it with the report before using it as release evidence.
 
-Trace checks to SRS: UC-1-1/UC-3-1 cover answers, onboarding and policy; UC-2-1/UC-2-2/UC-2-3 cover publication, expiry and rollback; UC-4-1/UC-4-2 cover access; UC-5-1/UC-5-2 cover feedback/evaluation; UC-1-2 belongs to Release 3. Release 2 comparison/widget and Release 3 ranking do not gate Release 1. Offline CI exists; production promotion, content-change gates and live quality coverage are target release work.
+Trace checks to SRS: UC-1/UC-2 cover answers, onboarding and policy; UC-4/UC-5/UC-6 cover publication, expiry and rollback; UC-9/UC-10 cover access; UC-7/UC-8 cover feedback/evaluation; UC-3 belongs to Release 3. Release 1 checks basic staff corrections, confirmed answers and quality reports. Full content approval/history/rollback and automated content/model gates belong to Release 2, together with comparison and the conditional widget; ranking belongs to Release 3. Offline CI already exists; automatic production promotion is Release 2 work.
 
 ## 3. Solution description
 
-The current system has separate bot, API and scheduler processes, shared PostgreSQL/Redis and LightRAG storage, and a Nuxt administration application. The target adds applicant web chat and a versioned content/policy workflow. Process separation alone does not establish security isolation or transactional consistency across stores.
+The current system has separate bot, API and scheduler processes, shared PostgreSQL/Redis and LightRAG storage, and a Nuxt administration application. Release 2 adds a versioned content/policy workflow and, if agreed with the website owners, an nsu.ru widget. Process separation alone does not establish security isolation or transactional consistency across stores.
 
 ### 3.1 Modules and subsystems
 
 **Bot Module** (`bot/`).
-Telegram (`bot/telegram_bot.py`, aiogram) and MAX (`bot/max_bot.py`, maxapi) delegate commands/questions to `bot/core.py`; adapters handle delivery/formatting. Commands include `/start`, `/track`, `/untrack`, `/reset` and `/feedback`. Release 1 onboarding exposes released capabilities; tracking is enabled for Release 3. Target web requests reach the same product orchestration through a dedicated API boundary without staff JWT credentials.
+Telegram (`bot/telegram_bot.py`, aiogram) and MAX (`bot/max_bot.py`, maxapi) delegate commands/questions to `bot/core.py`; adapters handle delivery/formatting. Commands include `/start`, `/track`, `/untrack`, `/reset` and `/feedback`. Release 1 onboarding exposes released capabilities; tracking is enabled for Release 3. If agreed for Release 2, widget requests reuse product orchestration through a dedicated API boundary without staff JWT credentials.
 
 **FAQ Module** (`faq/`).
 Current matching returns curated answers before retrieval/generation. Target publication propagates eligible revisions to every serving process and excludes expired/unconfirmed procedural content. Reloading the API singleton alone does not refresh the bot singleton.
@@ -153,10 +155,10 @@ Current storage comprises:
 - Redis: conversation history, dialog/transient flags and evaluation status.
 - LightRAG files: graph, vectors and default KV/document status, with optional PostgreSQL KV/status.
 
-The target adds source/revision/approval records for procedures, routes and policies, including expiry and publication/index status. Exact migrations/API schemas are implementation work. Retention/deletion must cover operational and derived data; rebuilding indexes must not reintroduce deleted or ineligible records.
+Release 1 retains source/confirmation/validity information for procedures, routes and policies. Release 2 adds immutable revision/approval records and publication/index state. Exact migrations/API schemas are implementation work. Retention/deletion must cover operational and derived data; rebuilding indexes must not reintroduce deleted or ineligible records.
 
 **Web GUI Module** (`abitur-web` repository).
-Current Nuxt pages serve administration of content, references, conversations, feedback, statistics, settings and evaluations. `/rating` provides synthetic ranking support, not applicant chat. Target Release 1 adds standalone applicant chat and content-workflow screens; Release 2 embeds the same chat on nsu.ru. Public chat exposes applicant operations, while staff APIs remain authenticated. Backend contracts and frontend generated/local types must evolve together.
+Current Nuxt pages serve administration of content, references, conversations, feedback, statistics, settings and evaluations. `/rating` provides synthetic ranking support, not applicant chat. Release 1 retains the authenticated staff panel. Release 2 adds extended content-workflow screens and may add a widget on nsu.ru after website-owner agreement. The widget would expose applicant operations through a separate boundary. Backend contracts and frontend generated/local types must evolve together.
 
 **Testing / Evaluation Module** (`evals/`).
 Current evaluation invokes product `ask_local_llm`, including FAQ/abbreviation/tool paths. YAML v1, assertions, optional judge, baseline and offline CI exist. API-triggered evaluation is live and uses configured services; offline fixtures run in a separate process. Eight current cases lack owner confirmation. Target evidence requires confirmed coverage, correct UI reporting and checks for content/model changes as well as code.
@@ -168,13 +170,13 @@ Backend Compose defines `bot`, `api`, `scheduler`, `postgres`, `redis`; Nuxt is 
 **Target release topology**:
 
 - Telegram/MAX use outbound polling, with one polling owner per bot token.
-- Nuxt serves staff UI and Release 1 public chat; an HTTPS reverse proxy exposes necessary web/chat and protected administrative routes.
-- FastAPI retains staff endpoints and adds a narrowly scoped public chat interface reusing the answer pipeline. No public chat route is established in the reviewed baseline.
+- Nuxt serves the staff UI through protected HTTPS administrative routes in Release 1. An nsu.ru widget and its approved HTTPS route are conditional Release 2 work.
+- FastAPI retains staff endpoints. A narrowly scoped widget interface reusing the answer pipeline is conditional Release 2 work.
 - PostgreSQL/Redis remain internal. Bot/API share LightRAG storage as required; additional replicas need demonstrated cache/storage coordination.
-- The university server obtains deployment jobs/artifacts through outbound connectivity. Required checks after merge promote a tested revision automatically, using a separate test environment, smoke checks and a documented rollback command.
-- Scheduler/ranking activation is required for Release 3; Release 1 content maintenance, expiry and chat operate independently.
+- Release 1 uses documented manual deployment/recovery and smoke/quality checks. Release 2 adds outbound retrieval of deployment jobs/artifacts, automatic promotion after checks, a separate test environment and one-command rollback.
+- Scheduler/ranking activation is required for Release 3; Release 1 content maintenance, expiry and messenger answers operate independently.
 
-**Current limitations**: Compose publishes `8000:8000` on host interfaces. HTTPS/proxy/public-chat topology and automatic production delivery are target work. PostgreSQL/Redis have no host-published ports. The reviewed backend workflow performs PR checks, including offline evals; it is not a production deployment pipeline. Actual deployment health, network approvals, restore and alert ownership remain launch checks.
+**Current limitations**: Compose publishes `8000:8000` on host interfaces. Protected administrative HTTPS and basic recovery need launch verification; widget topology and automatic production delivery belong to Release 2. PostgreSQL/Redis have no host-published ports. The reviewed backend workflow performs PR checks, including offline evals; it is not a production deployment pipeline. Actual deployment health, network approvals, restore and alert ownership remain launch checks.
 
 ## 4. Key architectural elements
 
@@ -206,7 +208,9 @@ Current web `/testing` expects `accuracy`, `recall`, `avg_latency`, `summary` an
 
 ### 4.4 Knowledge base administration via Web GUI
 
-Target flow: editor correction/parser proposal → versioned draft → procedure-owner confirmation and authorised approval → publication → index update → propagation to all serving processes → measured answer change. Rollback restores a valid source version and updates indexes/caches. Extraction cannot overwrite human-confirmed content.
+Release 1 covers administrator correction of a confirmed source, index update and verification in both messengers; source/confirmation/validity are retained. The extended flow below belongs to Release 2.
+
+Release 2 target flow: editor correction/parser proposal → versioned draft → procedure-owner confirmation and authorised approval → publication → index update → propagation to all serving processes → measured answer change. Rollback restores a valid source version and updates indexes/caches. Extraction cannot overwrite human-confirmed content.
 
 Procedural/route records carry source, owner/confirmer, dates and validity. Expired records return for rechecking and are excluded as confirmed even if background refresh is delayed. Policies retain status/version history; publication mechanics do not make unconfirmed wording mandatory policy.
 
@@ -214,8 +218,8 @@ Current CRUD, SQL metadata, local FAQ/abbreviation reload and LightRAG updates a
 
 ## 5. Platform
 
-- **Server platform**: Linux x86-64 in the target university deployment, approved outbound provider/messenger access and inbound HTTPS for web/chat.
-- **Client platforms**: Telegram/MAX clients, public web chat and staff browser UI; embedded nsu.ru widget in Release 2.
+- **Server platform**: Linux x86-64 in the target university deployment, approved outbound provider/messenger access and protected HTTPS for the staff panel; widget access requires website-owner agreement in Release 2.
+- **Client platforms**: Telegram/MAX clients and staff browser UI. An embedded nsu.ru widget is conditional Release 2 scope.
 - **Programming languages**: Python >=3.12 (reviewed CI: 3.13), TypeScript/Vue; pin the release runtime, with Node.js 24 for the web environment.
 - **Frameworks and libraries**: aiogram, maxapi, FastAPI/uvicorn, SQLAlchemy/asyncpg, Alembic, Redis client, LightRAG, relevant embedding integrations, OpenAI/Gemini SDKs, PyMuPDF, PyJWT and bcrypt.
 - **Storage**: PostgreSQL, Redis, LightRAG graph/vector files and optional PostgreSQL KV/document status. Legacy Chroma package declarations do not describe active retrieval.
@@ -232,7 +236,7 @@ Current CRUD, SQL metadata, local FAQ/abbreviation reload and LightRAG updates a
 
 ## 7. Security
 
-This section distinguishes source-supported controls from target safeguards requiring implementation or demonstration before public launch. It does not certify deployed security.
+Security controls apply to the functions and data exposed by each release. Release 1 retains staff authentication, conversation isolation, confirmation/validity checks, personal-data controls and recoverable backups. Editor approval/history, widget boundaries and expanded operational controls are Release 2 scope. This document does not certify deployed security.
 
 ### 7.1 Threat model and assets
 
@@ -257,7 +261,7 @@ Public chat adds an external input boundary; editor permissions and approval add
 - Current staff authentication uses JWTs/bcrypt and API checks of active accounts. Frontend cookie presence is only a navigation aid.
 - Registration permits first-account superadministrator bootstrap, then requires invitations. Target setup controls this before public exposure and tests concurrent bootstrap/invite reuse; “all registration is exclusively invited” would misdescribe current code.
 - Telegram/MAX use polling with bot credentials; no webhook-signature control is claimed for that topology.
-- Public web chat needs scoped sessions without exposing/reusing staff tokens. Exact session/API contracts remain implementation work.
+- A conditional Release 2 nsu.ru widget needs scoped sessions without exposing/reusing staff tokens. Exact session/API contracts require website-owner agreement and implementation work.
 - Target conversation identities distinguish channel and user/session. Current constructions differ between channels/groups, so Redis alone does not prove isolation. Test collisions, group behaviour and feedback attribution; account linking requires verification.
 - Define token expiry/rotation/invalidation and deactivation behaviour operationally. Clearing a browser cookie is not server-side revocation.
 
@@ -268,7 +272,7 @@ Target responsibilities follow SRS actors:
 - **`superadmin`** — staff account, role and invitation management plus administrative access.
 - **`admin`** — authorised content/reference management, publication, evaluation and settings.
 - **`viewer`** — authorised read access; no content/account/operational mutations.
-- **Content editor** — drafts, review submissions and permitted content-history operations, without credential/account/infrastructure control. Publication requires recorded domain confirmation and an authorised publishing action.
+- **Content editor (Release 2)** — drafts, review submissions and permitted content-history operations, without credential/account/infrastructure control. Publication requires recorded domain confirmation and an authorised publishing action.
 
 Current code has only the first three enum roles. Several content reads require admin; feedback status mutation accepts any authenticated staff member, including viewer. The target read-only/editor matrix is therefore not already implemented. Validate every role/action server-side, including future public-chat/publication routes; hiding controls is insufficient.
 
@@ -305,7 +309,7 @@ Current code has only the first three enum roles. Several content reads require 
 ### 7.8 Operational security and updates
 
 - Review Alembic migrations and coordinate bootstrap/deployment; concurrent starts cannot be assumed safe. Pin artifacts/dependencies and retain a recoverable revision.
-- Target automatic delivery checks changes before promotion, then runs smoke/quality checks with a documented rollback path. Content has an independent auditable publication/recovery cycle.
-- Back up confirmed sources and current LightRAG files; test SQL restore and index rebuild, recording recovery objectives/results. Optional PostgreSQL LightRAG mode does not eliminate file backups until recovery is proven.
-- Before launch appoint two or more alert recipients, verify permissions and exercise limited mode/provider switching/rollback without assuming continuous developer presence. Repair times depend on an assigned responsible person.
+- Release 1 uses manual deployment/recovery and recorded smoke/quality checks. Release 2 adds automatic delivery, promotion gates and an independent auditable content-publication/recovery cycle.
+- In Release 1 back up confirmed sources and LightRAG files and verify SQL/file restoration. Release 2 adds verified index rebuilding. Record recovery objectives/results for the relevant release. Optional PostgreSQL LightRAG mode does not eliminate file backups until recovery is proven.
+- Before Release 1 appoint a responsible operator, verify backup/recovery access and basic failure inspection. Release 2 adds two or more alert recipients and limited-mode/provider-switching/rollback exercises. Repair times depend on an assigned responsible person.
 - Use release-specific SRS quality, availability and usage evidence. Historical risks and current mitigations differ: history-loss handling and offline CI exist in source; complete resilience, expert-confirmed coverage and target operational/content workflows remain to be verified.
