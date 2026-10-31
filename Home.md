@@ -26,6 +26,8 @@
 
 ## Артефакты
 
+- [План эталонного набора](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Эталонный-набор)
+
 - [Установка локальной копии разработчика](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Installing-a-local-copy)
 - [Развертывание системы](https://github.com/nsu-abitur-bot/abitur-bot/wiki/System-deployment)
 - [Лимиты LLM](https://github.com/nsu-abitur-bot/abitur-bot/wiki/Лимиты-LLM)

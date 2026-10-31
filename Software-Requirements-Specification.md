@@ -229,6 +229,9 @@ Each requirement below is mandatory for its stated release. The linked use-cases
 - **Requirement**: Maintain anonymised, versioned reference cases with stable IDs, topics, sources and actual review metadata. Run the product pipeline, retain deterministic/judge results and compare with the baseline and NFR-3/NFR-4. Record dataset, application, content, provider/model configuration and included release scenarios. Apply the temporary team-review policy from #346; procedure-owner/expert confirmation is a distinct recorded level.
 - **Verification**: Inspect the dataset manifest and report, reproduce the pass-rate calculation and fail incomplete/error runs. Confirm that a code/configuration/fixture-only offline check is distinguished from controlled live answer-quality evidence. Run the recorded cases before launch and after relevant corrections; check automatic promotion gates in Release 2.
 
+The [reference-set plan](Эталонный-набор) defines the draft topic allocation,
+campaign context, sources, team owner and temporary review register for #346.
+
 ### 6.9 FR-9: Staff authentication and role enforcement
 
 - **Release / use-cases**: Release 1, UC-9; content editor in Release 2.
