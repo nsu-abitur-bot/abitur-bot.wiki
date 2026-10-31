@@ -26,9 +26,9 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 1.2 Non-functional requirements
 
-- **Performance**: Public responses over 30 seconds are failures. Measure the agreed load profile and request-wide model-call/token budget; Release 3 notifications arrive within one hour of the source-list update.
+- **Performance**: SRS NFR-2 sets 30 seconds per public response and one hour for Release 3 notifications. NFR-4 sets a draft cap of 3 provider calls per question, including embeddings, CRAG, retries and auxiliary work; record tokens and provider quotas separately.
 - **Availability**: Target 99.0% per calendar month for public channels, with documented probes and aggregation rules.
-- **Reliability**: Grounded limited operation or honest refusal on dependency failure, manual recovery and SQL/LightRAG backup restoration in Release 1. One-command rollback and verified index rebuilding belong to Release 2.
+- **Reliability**: SRS NFR-6 sets draft RTO <=4 hours and RPO <=24 hours for the accepted release. Release 1 uses manual recovery and matching SQL/LightRAG backups; one-command rollback and verified index rebuilding belong to Release 2.
 - **Scalability**: Demonstrate launch and campaign capacity separately; shared storage and process-local state are explicit constraints.
 - **Extensibility**: Channel/provider adapters reuse common answer and policy logic.
 - **Security**: Server-side authorisation, controlled staff onboarding, isolated conversations and defined personal-data handling.
@@ -48,13 +48,13 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 - Cover admission, early-enrolment procedures, master's admission and open days. Museum, courses and partners remain outside scope.
 - Confirmation comes from each procedure owner, rather than an assumed universal expert; public sources alone are insufficient.
 - Not recommending a programme is confirmed by the admissions office. Historical comparison without prediction is the conservative product scope; exact warnings and compulsory paid-enrolment suggestions are not separately approved policy.
-- Preserve section/UC references. Record still-unspecified release thresholds, recovery objectives and infrastructure decisions before the corresponding freeze.
+- Preserve FR/NFR and UC references. Release 1 scope and requirements freeze on 13 November 2026; record draft criteria, verification methods and remaining work with owners/target dates. Implementation completion and launch are separate milestones.
 
 ## 2. Goals analysis
 
 ### 2.1 LLM replaceability
 
-**Goal**: Replace generation, retrieval or PDF-vision providers without rewriting channels or business rules (SRS UC-1, section 7.4).
+**Goal**: Replace generation, retrieval or PDF-vision providers without rewriting channels or business rules (SRS FR-1, UC-1, NFR-8).
 
 **Possible approaches**:
 
@@ -67,15 +67,15 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.2 Automated answer relevance testing
 
-**Goal**: Accumulate verified improvements after application, model and content changes (SRS UC-8).
+**Goal**: Accumulate verified improvements after application, model and content changes (SRS FR-8, UC-8, NFR-3/NFR-4).
 
 **Analysis**: Retrieval-only tests miss FAQ, abbreviation expansion, tools and policy. Offline integration checks do not establish live-model quality or expert approval.
 
-**Decision**: Use the implemented `evals/` framework around `pipeline.llm_client.ask_local_llm`: YAML v1 scenarios, assertions, optional rubric-based judge, bounded concurrency/timeouts and reviewed baseline. CI includes an isolated offline gate. Target release checks add owner-confirmed real questions, controlled live evaluation and release thresholds. All eight current scenarios have null confirmation metadata; the framework exists, but the expert-confirmed release dataset remains work to complete.
+**Decision**: Use the implemented `evals/` framework around `pipeline.llm_client.ask_local_llm`: YAML v1 scenarios, assertions, optional rubric-based judge, bounded concurrency/timeouts and reviewed baseline. CI includes an isolated offline gate. SRS NFR-3 defines a draft 50-question manifest and 90% pass threshold, with actual reviewer/date/source and confirmation level. The temporary team-review policy in #346 is internal; expert/owner confirmation is recorded separately when obtained. A target size or a written plan does not establish dataset readiness or live quality.
 
 ### 2.3 Knowledge base administration
 
-**Goal**: University staff correct answers/routes without developers (SRS UC-4, UC-5, UC-9).
+**Goal**: University staff correct answers/routes without developers (SRS FR-4/FR-5/FR-9, UC-4/UC-5/UC-9).
 
 **Analysis**: CRUD screens do not provide provenance, confirmation, expiry, history or a content-only role. SQL persistence alone does not complete publication across LightRAG and process-local caches.
 
@@ -85,23 +85,23 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 ### 2.4 Efficient Knowledge Retrieval (FAQ vs. RAG)
 
-**Goal**: Return suitable curated answers quickly and reduce cost without substituting a neighbouring answer (SRS UC-2, section 7.2).
+**Goal**: Return suitable curated answers quickly and reduce cost without substituting a neighbouring answer (SRS FR-2, UC-2, NFR-2/NFR-4).
 
 **Decision**: Preserve abbreviation expansion and semantic FAQ matching before RAG/generation. FAQ hits skip generation but may require embeddings. A similarity threshold does not guarantee 100% accuracy. Target eligibility checks exclude expired/unapproved procedural records from FAQ and retrieval, and policy checks apply across paths. Matching failures, low similarity and dependency outages have distinct outcomes.
 
 ### 2.5 Systematic Knowledge Base Expansion
 
-**Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS UC-4, UC-6).
+**Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS FR-4/FR-6, UC-4/UC-6).
 
 **Decision**: Extraction creates a candidate for review. Release 1 uses confirmed sources and controlled updates; Release 2 builds isolated index generations from an approved manifest. The implemented indexer from PR #340 preserves old document references on add/readiness failure and safely handles shared chunks. Section 4.4 defines the publication boundary and durable recovery still to implement.
 
 ### 2.6 Transparency and Quality Control (Audit Logs)
 
-**Decision**: Keep request/message logs and add target linkage to serving content/policy revisions, publication history and evaluation configuration. Measure latency, failures and full model usage without treating partial counts as billing totals. Minimise personal data and protect raw traces. Release 1 needs a responsible operator with basic inspection and manual recovery access; Release 2 adds two alert recipients and recovery exercises (SRS UC-7, sections 6 and 7.3).
+**Decision**: Keep request/message logs and add target linkage to serving content/policy revisions, publication history and evaluation configuration. Measure latency, failures and full model usage without treating partial counts as billing totals. Minimise personal data and protect raw traces. Release 1 needs a responsible operator with basic inspection and manual recovery access; Release 2 adds two alert recipients and recovery exercises (SRS FR-7, UC-7, NFR-5/NFR-6).
 
 ### 2.7 Automated Question Categorization and Analytics
 
-**Decision**: Reuse topic classification/statistics and inspect feedback/unanswered questions in Release 1. Release 2 adds the dedicated editor queue and one-action feedback. Define weekly unique users, real-question count, unanswered rate and feedback rate before launch. Anonymised, confirmed real questions expand content and the dataset. Acceptance requires actual usage and staff corrections (SRS UC-1, UC-7).
+**Decision**: Reuse topic classification/statistics and inspect feedback/unanswered questions in Release 1. Release 2 adds the dedicated editor queue and one-action feedback. Define weekly unique users, real-question count, unanswered rate and feedback rate before launch. Anonymised, confirmed real questions expand content and the dataset. Acceptance requires actual usage and staff corrections (SRS FR-1/FR-7, UC-1/UC-7).
 
 ### 2.8 Regression Testing and Quality Benchmarking
 
@@ -316,7 +316,7 @@ Release 3 measures the whole source-update-to-notification interval, including p
 
 The evaluator selects static YAML scenarios, runs the product pipeline with bounded concurrency/timeouts, applies assertions and optionally calls a judge. Reports retain `total`, `passed_perfectly`, `rag_results`, `faq_results` and add `results`, `mode`, `pass_rate`, `skipped_ids`. Baseline/threshold violations fail the CLI gate. Offline CI substitutes external dependencies; live evaluation uses models/stores and can persist logs/history.
 
-Target quality checks link anonymised real questions, owner confirmations and policy status to the release dataset. Controlled live runs assess model/content quality and budgets. Record dataset/model/application/content revisions and compare compatible configurations.
+Quality checks link anonymised real questions, actual review metadata/confirmation level and policy status to the release dataset (SRS FR-8/NFR-3). The draft gate is 50 reviewed cases and at least 90% passing, with a separate critical-safety gate. Controlled live runs assess answer quality and NFR-4's draft maximum of 3 provider calls per question; offline results remain separate. Record dataset/model/application/content revisions and compare compatible configurations.
 
 The historical frontend check found `/testing` fields and positive fallbacks inconsistent with the evaluator report. Check the active frontend revision before acceptance and display measured report values. Durable run history and safe concurrent-start control need separate validation.
 
@@ -389,7 +389,7 @@ The publication worker replays the durable SQL job by its ID and manifest hash. 
 | Active index files are missing/corrupt or SQL and files were restored to different points | Close RAG serving for that knowledge base; rebuild a staged generation from the authoritative confirmed sources and activate it after checks |
 | Content expires or is withdrawn during an answer | Block delivery of affected content, re-evaluate an eligible route/FAQ or return an honest limitation |
 
-Keep SQL and LightRAG backups until rebuilding is demonstrated. Restoration respects source deletion, withdrawal and expiry, and verifies that the manifest, graph IDs, source hashes and confirmation metadata agree before reopening serving. Record failure stage and publication IDs without storing credentials or unnecessary personal data.
+Keep SQL and LightRAG backups until rebuilding is demonstrated. Restoration respects source deletion, withdrawal and expiry, and verifies that the manifest, graph IDs, source hashes and confirmation metadata agree before reopening serving. SRS NFR-6 sets draft RTO <=4 hours and RPO <=24 hours and defines isolated recovery measurements; these goals are not verified by publishing this design. Record failure stage and publication IDs without storing credentials or unnecessary personal data.
 
 Acceptance covers a confirmed correction observed in both messengers and API, a missed notification/process restart, each failure stage above, concurrent edits, shared-chunk preservation, withdrawal/expiry and restoration. Verify the Release 1 controlled update separately from the Release 2 isolated-generation workflow. These checks define implementation acceptance; this document change does not execute them.
 
@@ -408,8 +408,8 @@ Acceptance covers a confirmed correction observed in both messengers and API, a 
 - Previous figures of “7000–8000 tokens per uncached request” and “500–1000 per FAQ request” are not validated current averages or acceptance limits.
 - Account for the full request: embeddings, CRAG grading/reformulation, generation/tools, retries and auxiliary classification where applicable. Record judge/ingestion costs separately from interactive answers.
 - FAQ skips generation but may require embeddings. Concurrency and per-call limits do not establish a request-wide budget.
-- Risk-table records quota exhaustion from 11+ calls on a question. Before freeze, set a numeric budget against selected provider quotas and load, measure it and fail the gate on excess. Current logged totals are not proof of complete accounting.
-- Exercise limited operation, provider switching and recovery under quota exhaustion; do not report it as missing knowledge. Exact budgets and measured baselines are release artifacts to establish.
+- Risk-table records quota exhaustion from 11+ calls on a question. SRS NFR-4 fixes the draft request-wide cap at 3 provider calls, including embeddings, CRAG, generation/tools, retries and attributable auxiliary work. Measure at provider boundaries; partial logged totals do not establish compliance.
+- Exercise limited operation, provider switching and recovery under quota exhaustion. Record measured token totals, configured execution limits and provider quotas by operation; judge/ingestion/indexing are separately labelled costs. The 13 November 2026 requirements freeze records draft goals and verification/remaining work, not an achieved budget or a completed implementation.
 
 ## 7. Security
 
@@ -487,6 +487,6 @@ Current code has only the first three enum roles. Several content reads require 
 
 - Review Alembic migrations and coordinate bootstrap/deployment; concurrent starts cannot be assumed safe. Pin artifacts/dependencies and retain a recoverable revision.
 - Release 1 uses manual deployment/recovery and recorded smoke/quality checks. Release 2 adds automatic delivery, promotion gates and an independent auditable content-publication/recovery cycle.
-- In Release 1 back up confirmed sources and LightRAG files and verify SQL/file restoration. Release 2 adds verified index rebuilding. Record recovery objectives/results for the relevant release. Optional PostgreSQL LightRAG mode does not eliminate file backups until recovery is proven.
+- In Release 1 back up confirmed sources and LightRAG files and verify SQL/file restoration; Release 2 adds verified index rebuilding. Measure against SRS NFR-6's draft RTO <=4 hours and RPO <=24 hours. Optional PostgreSQL LightRAG mode does not eliminate file backups until recovery is proven.
 - Before Release 1 appoint a responsible operator, verify backup/recovery access and basic failure inspection. Release 2 adds two or more alert recipients and limited-mode/provider-switching/rollback exercises. Repair times depend on an assigned responsible person.
 - Use release-specific SRS quality, availability and usage evidence. Historical risks and current mitigations differ: history-loss handling and offline CI exist in source; complete resilience, expert-confirmed coverage and target operational/content workflows remain to be verified.
