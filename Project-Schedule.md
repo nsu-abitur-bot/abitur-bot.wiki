@@ -26,8 +26,8 @@
 ## Контрольные точки курса
 
 Демо и защиты ведутся в майлстоунах:
-[backend](https://github.com/nsu-abitur-bot/abitur-bot/milestones) и
-[frontend](https://github.com/nsu-abitur-bot/abitur-web/milestones).
+[серверной части](https://github.com/nsu-abitur-bot/abitur-bot/milestones) и
+[панели](https://github.com/nsu-abitur-bot/abitur-web/milestones).
 Они привязаны к ноябрю, декабрю, марту и маю; точные даты уточняются курсом.
 Сроки майлстоунов и спринтов нужно согласовывать со сроками конкретных релизов.
 
