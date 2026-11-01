@@ -1,301 +1,305 @@
-# Software Requirements Specification for project "Abitur Bot"
+# Требования к Abitur Bot — SRS
+
+## 1. Авторы
+
+Марат Тимофеев, Максим Вылегжанин, Михаил Дешин, Александр Ермаков.
+
+## 2. Назначение и состав релизов
 
-## 1. Authors
+Abitur отвечает в Telegram и MAX на вопросы о поступлении в НГУ и первых неделях
+после зачисления. Сотрудники поддерживают содержимое через отдельную веб-панель.
+Темы включают документы, общежитие, организацию учёбы, магистратуру и дни открытых дверей.
+
+Основания: [Vision](Vision), [риски](Risk-table) и [план релиза](План-релиза).
+По опыту консультационной линии летом 2026 года часть процедурных сведений
+отсутствует на сайте. Команда собирает их у ответственных сотрудников и записывает подтверждение.
 
-Marat Timofeev, Maxim Vylegzhanin, Mikhail Deshin, Alexander Ermakov
+Первый релиз должен дойти до реальных пользователей до приёмной кампании.
+Сотрудник сможет исправить ответ без выпуска новой версии кода. Состояние
+реализации описано в [SAD](SAD); ниже заданы требования к продукту.
+
+### Релиз 1 — первый публичный запуск
+
+- Telegram/MAX: понятный `/start`, вопросы, ответы по источникам и обратная связь (FR-1/FR-2/FR-7).
+- Подтверждённое содержимое выбранных тем; объяснение пробела и проверенный контакт при недостатке данных (FR-1/FR-4/FR-5).
+- Защищённая панель для базовых исправлений FAQ, сокращений и источников с проверкой результата в обоих ботах (FR-4/FR-5/FR-6/FR-9/FR-10).
+- Проверка эталонных вопросов до запуска и после значимых исправлений с сохранением результата (FR-8, NFR-3/NFR-4).
+- Ограничение доступа, правила обработки персональных данных, просмотр ошибок, резервные копии и ручное восстановление (NFR-1/NFR-5/NFR-6/NFR-7/NFR-8).
 
-## 2. Introduction
+### Релиз 2 — содержимое и эксплуатация
+
+Черновики и согласование в приложении, версии и откат содержимого, роль редактора,
+реестр правил, очереди проверки и расширенная аналитика. Автоматическая выкладка,
+проверки правок содержимого/моделей, мониторинг, алерты, откат одной командой и учения.
 
-Abitur Bot answers questions about NSU admission and the first weeks after enrolment through Telegram and MAX. University staff maintain its content through a separate web administration panel. Topics include admission paperwork, dormitory check-in, the organisation of studies, master's admission and open days.
+Добавляется сравнение с историческими проходными баллами и уточняющие вопросы.
+Виджет nsu.ru включается по согласованию с владельцами сайта.
 
-The specification follows [Vision](Vision), [Risk-table](Risk-table) and the [Release plan](План-релиза). Admissions consultation calls in summer 2026 showed that many procedural answers are absent from the NSU website. The team collects these answers from the employees responsible for each procedure and records their confirmation.
+### Релиз 3 — приёмная кампания
+
+Отслеживание конкурсных списков и уведомления, парсер списков, обновление сведений
+под правила новой кампании и проверка нагрузки.
+
+**Заморозка состава и требований релиза 1 — 13 ноября 2026 года** (согласовано
+Маратом). К этой дате фиксируются состав, FR/NFR, черновые числа и проверки,
+а также оставшиеся работы с ответственными и сроками. Даты завершения кода
+и запуска назначаются отдельно. Новые возможности планируются в релиз 2;
+изменения замороженного состава согласуются явно.
+
+Для каждого релиза сохраняются сценарии, подтверждения содержимого/правил,
+конфигурация моделей и результаты приёмки. Музей, курсы и отдельные сервисы
+партнёров остаются за пределами согласованного состава.
 
-The first release aims to reach real users before the admission campaign and let staff correct answers without a code release. Requirements describe the planned product; the reviewed implementation baseline is recorded in [SAD](SAD). Sections 2–5 describe scope and scenarios; sections 6–7 identify the acceptance requirements as FR/NFR.
+## 3. Термины
+
+- **НГУ** — Новосибирский государственный университет.
+- **Абитуриент** — пользователь с вопросом о поступлении или первых неделях после зачисления.
+- **Telegram/MAX** — публичные каналы общения с ботом.
+- **Панель сотрудников** — веб-интерфейс с авторизацией для работы с содержимым.
+- **Конкурсный список** — ранжированный список поступающих.
+- **ID абитуриента** — семисимвольный идентификатор для поиска в конкурсном списке; принадлежность требует отдельной проверки.
+- **FAQ-матчер** — смысловое сопоставление вопроса с готовым ответом. Может использовать эмбеддинги; при совпадении пропускает генерацию ответа.
+- **RAG** — поиск оснований для ответа в LightRAG, использующем граф и встроенный векторный индекс. Corrective RAG (CRAG) фильтрует и оценивает найденные сведения.
+- **Владелец процедуры** — сотрудник или подразделение, подтверждающие ответ или маршрут обращения.
+- **Подтверждённая запись** — содержимое с источником, подтвердившим, датой и сроком актуальности. После истечения срока нужна повторная проверка.
+- **Маршрут обращения** — тема, ответственное подразделение/роль, канал связи и актуальное подтверждение.
+- **Статус правила** — `confirmed` (подтверждено), `observed practice` (наблюдавшаяся практика), `proposed` (предложено). Подтверждённые правила обязательны при проверке ответов.
+- **Эталонный набор** — обезличенные реальные вопросы с версиями ответов, источниками и критериями проверки. Внутреннее и экспертное подтверждения фиксируются отдельно.
 
-### Release 1 — first public use
+## 4. Участники
 
-- Telegram and MAX: a clear `/start`, questions, grounded answers and feedback (FR-1/FR-2/FR-7).
-- Confirmed content for selected topics; an honest refusal or a current confirmed contact route when evidence is missing (FR-1/FR-4/FR-5).
-- An authenticated staff panel for basic FAQ, abbreviation and knowledge-source corrections that reach both messengers (FR-4/FR-5/FR-6/FR-9/FR-10).
-- A reference-question check before launch and after relevant corrections, with measured results (FR-8, NFR-3/NFR-4).
-- Restricted access, defined personal-data handling, basic failure inspection, backups and a documented manual recovery procedure (NFR-1/NFR-5/NFR-6/NFR-7/NFR-8).
+1. **Абитуриент** — задаёт вопросы и оставляет обратную связь; сравнивает исторические баллы в релизе 2, следит за списком в релизе 3.
+2. **Администратор** — поддерживает содержимое, разбирает обратную связь, проверяет качество.
+3. **Наблюдатель (`viewer`)** — читает разрешённые записи и показатели.
+4. **Суперадминистратор** — управляет аккаунтами сотрудников, ролями и приглашениями.
+5. **Владелец процедуры** — подтверждает сведения и маршруты. В релизе 1 подтверждение можно хранить рядом с источником.
+6. **Редактор содержимого (релиз 2)** — готовит исправления, работает с согласованием и историей; права ограничены содержимым.
+7. **Ответственный за эксплуатацию** — имеет доступ к ошибкам, резервным копиям и инструкции восстановления.
 
-### Release 2 — content workflow and operations
+## 5. Пользовательские сценарии
 
-Add in-application drafts and approval, content versions and rollback, a content-only editor role, a versioned policy registry, review queues and expanded analytics. Add automatic deployment, automated quality gates for content/model changes, expanded monitoring and alerting, one-command rollback and recovery exercises.
+### 5.1 Основные сценарии продукта
 
-Add personal comparison with historical passing scores and clarifying questions. An embedded widget on nsu.ru is conditional on agreement with the website owners. Public applicant channels for Release 1 remain Telegram and MAX.
+- **UC-S-1:** помощь в Telegram/MAX (релиз 1), исторические баллы и согласованный виджет (релиз 2).
+- **UC-S-2:** конкурсные списки и уведомления (релиз 3).
+- **UC-S-3:** поддержка содержимого (релиз 1), согласование, версии и откат (релиз 2).
+- **UC-S-4:** эталонные вопросы, обратная связь и качество (релиз 1), автоматические проверки содержимого/моделей и очереди проверки (релиз 2).
+- **UC-S-5:** доступ сотрудников и аккаунты (релиз 1), права редактора (релиз 2).
 
-### Release 3 — admission campaign
+### 5.2 Сценарии абитуриента
 
-Add admission-ranking tracking and notifications, the ranking parser, updated admission-year facts and campaign-load validation. Functions assigned to later releases are checked when that release is accepted.
+#### 5.2.1 UC-1: Получить сведения о поступлении
 
-**Release 1 scope and requirements freeze: 13 November 2026** (agreed with Marat). Fix the scope, FR/NFR, draft targets and verification methods, then list remaining work with owners and target dates. Set code-completion and launch dates separately. Plan new features for Release 2; agree any change to the frozen scope explicitly.
+- **Участник / релиз:** абитуриент, релиз 1.
+- **Цель:** открыть бота или отправить вопрос и получить ответ по источникам.
+- **Действия:**
+  1. `/start` объясняет темы, доступные действия и обратную связь.
+  2. Пользователь отправляет вопрос; система проверяет ввод и лимиты.
+  3. Раскрываются сокращения, проверяется FAQ, при необходимости ищутся сведения и вызываются инструменты.
+  4. Ответ опирается на актуальные источники и подтверждённые процедуры. Различия программ объясняются без выбора за человека.
+  5. Пользователь оставляет обратную связь; сотрудники разбирают вопросы без ответа и спорные ответы.
+- **Исключения:** при отсутствии или истечении срока сведений объясняется пробел и выдаётся только проверенный актуальный контакт. Неизвестный маршрут обозначается явно. При отказе зависимости используется доступный безопасный способ ответа либо сообщается о временной недоступности.
+- **Расширение в релизе 2:** уточнить баллы, программу, год и форму обучения, показать различия с историческими баллами. Прогнозы и качественные оценки шансов требуют отдельного согласования.
+- **Приёмка:** проверить начало работы, ответы, отсутствие/просрочку данных, отказы зависимостей и обратную связь в обоих ботах. В релизе 2 проверить сравнение и уточнение недостающих данных.
 
-Each release retains its included scenarios, content/policy confirmations, model configuration and acceptance results. Draft values are identified in section 7. Museum, courses and partner services remain outside the agreed scope.
+#### 5.2.2 UC-2: Получить готовый ответ FAQ
 
-## 3. Glossary
+- **Участник / релиз:** абитуриент, релиз 1.
+- **Цель:** получить готовый ответ на подходящий частый вопрос.
+- **Действия:** вернуть подтверждённый ответ с проверкой правил и срока актуальности, записать факт совпадения.
+- **Исключения:** слабое или неоднозначное совпадение направляется в поиск либо завершается объяснением нехватки сведений.
+- **Приёмка:** точные и близкие по смыслу вопросы, просроченные записи, отсутствие генерации и цикла инструментов при совпадении. Расход эмбеддингов учитывается отдельно.
 
-- **NSU** — Novosibirsk State University.
-- **Applicant** — a person asking about admission or the first weeks after enrolment.
-- **Telegram / MAX** — the applicant-facing messenger channels.
-- **Staff panel** — the authenticated web interface for university employees.
-- **Admission list** — a ranked list of applicants competing for admission.
-- **Applicant ID** — the 7-character identifier used to find an applicant in admission lists; ownership requires separate verification.
-- **FAQ matcher** — a semantic matching layer returning a curated answer on a suitable match. It can use embeddings and skips answer-generation calls on a hit.
-- **RAG** — retrieval-augmented generation using LightRAG's graph and built-in vector index; Corrective RAG filters and grades retrieved evidence.
-- **Procedure owner** — the employee or department confirming an answer or contact route.
-- **Confirmed record** — content with a source, confirmer, confirmation date and validity period. Expired content requires rechecking before use.
-- **Routing record** — a topic, responsible department or role, contact channel and current confirmation.
-- **Answer-policy status** — `confirmed`, `observed practice` or `proposed`. Confirmed rules govern answers and policy checks.
-- **Golden dataset** — versioned, anonymised real questions with reference answers, sources and checks. Keep reviewer/date records for internal and expert confirmation separately.
+#### 5.2.3 UC-3: Следить за конкурсным списком
 
-## 4. Actors
+- **Участник / релиз:** абитуриент, релиз 3.
+- **Цель:** включить `/track` и получать изменения позиции.
+- **Действия:** проверить семисимвольный ID, сохранить подписку, получить список, сравнить с последним успешным снимком, записать позиции и ожидающие уведомления, доставить их в течение часа. `/untrack` прекращает подписку.
+- **Исключения:** отсутствующий ID предлагается проверить. При сбое источника сохраняется последний успешный снимок и выполняется повтор.
+- **Приёмка:** корректные/отсутствующие ID, изменение/отсутствие изменения, повтор, отписка и полное время доставки при согласованной нагрузке.
 
-1. **Applicant** — asks questions and gives feedback; compares historical scores in Release 2 and tracks rankings in Release 3.
-2. **Administrator** — maintains content, handles feedback and runs quality checks.
-3. **Viewer** — reads authorised request traces and aggregates.
-4. **Superadministrator** — manages staff accounts, roles and invitations.
-5. **Procedure owner** — confirms domain answers and routes. Confirmation may be recorded alongside the source in Release 1.
-6. **Content editor (Release 2)** — prepares corrections and works with approval/history through content-only permissions.
-7. **Operations responsible person** — has access to failure inspection, backups and the recovery procedure.
+### 5.3 Сценарии сотрудников
 
-## 5. Functional requirements
+#### 5.3.1 UC-4: Собрать и опубликовать подтверждённые знания
 
-### 5.1 Strategic use-cases
+- **Участники / релиз:** администратор и владелец процедуры, релиз 1; редактор присоединяется в релизе 2.
+- **Цель:** закрыть частый вопрос без ответа или исправить процедурные сведения.
+- **Действия:** получить ответ у владельца процедуры; записать источник, подтвердившего, даты и актуальность, отдельно маршрут; администратор проверяет подтверждение и вносит правку; обновляется поиск и проверяется ответ в Telegram/MAX.
+- **Исключения:** неподтверждённые сведения не используются как проверенные; просроченные перепроверяются. Неудачное обновление сохраняет последний пригодный источник и сообщает об ошибке.
+- **Расширение в релизе 2:** черновик → согласование → публикация, неизменяемая история и восстановление действующей прежней версии.
+- **Приёмка:** сотрудник исправляет подтверждённый ответ без выпуска кода и видит результат в обоих ботах. Полный цикл согласования/истории/отката проверяется в релизе 2.
 
-- **UC-S-1**: Applicant support in Telegram/MAX (Release 1), historical-score comparison and a conditional nsu.ru widget (Release 2).
-- **UC-S-2**: Admission-ranking tracking and notifications (Release 3).
-- **UC-S-3**: Staff content maintenance (Release 1), extended with approval, version history and content rollback (Release 2).
-- **UC-S-4**: Confirmed reference questions, feedback and quality checks (Release 1), extended with automated content/model gates and review queues (Release 2).
-- **UC-S-5**: Staff authentication and account management (Release 1), extended with content-only editor permissions (Release 2).
+#### 5.3.2 UC-5: Поддерживать FAQ, сокращения и источники
 
-### 5.2 Applicant use-cases
+- **Участник / релиз:** администратор, релиз 1; редактор и расширенный процесс — релиз 2.
+- **Цель:** исправлять содержимое через панель.
+- **Действия:** редактировать разрешённые FAQ, сокращения, источники, процедуры и маршруты; проверять подтверждения и видимость во всех отвечающих процессах.
+- **Правила:** у каждого правила хранятся источник и статус. Подтверждён запрет выбирать программу за человека; дополнительные предупреждения и рекомендации платного по порогу баллов согласуются отдельно.
+- **Расширение в релизе 2:** версии правил, история публикаций, права редактора и откат.
+- **Приёмка:** проверить права, источник, подтверждение, срок и ответы в обоих ботах. Запретить неразрешённые изменения и исключить просроченные/неподтверждённые записи.
 
-#### 5.2.1 UC-1: Get admission information
+#### 5.3.3 UC-6: Добавить документ или URL
 
-- **Actor / release**: Applicant; Release 1.
-- **Goal / trigger**: Open the bot or send a question to obtain a grounded answer.
-- **Actions**:
-  1. `/start` explains the supported topics, available actions and feedback.
-  2. The applicant sends a question; the system validates input and applies limits.
-  3. The system expands abbreviations, checks FAQ and retrieves evidence or structured data as needed.
-  4. The system answers from applicable evidence and confirmed procedural records. It explains programme differences without recommending which programme to choose.
-  5. The applicant can send feedback; staff inspect unanswered or disputed questions.
-- **Exceptions**: On missing evidence or expired content, state the limitation and offer only a current confirmed route. If the route is unknown, say so. On a dependency outage, use an available safe answer path or report temporary unavailability.
-- **Release 2 extension**: Ask for missing scores/programme/year/study-form context and show differences from historical passing scores. Predictions or qualitative chances require separate agreed criteria.
-- **Acceptance**: Demonstrate onboarding, grounded answers, unknown/expired-content handling, unavailable dependencies and feedback in both messengers. Check comparison and missing-data cases in Release 2.
+- **Участник / релиз:** администратор, релиз 1 для выбранных тем; редактор и полный процесс — релиз 2.
+- **Цель:** добавить поддерживаемый PDF/CSV или URL как источник.
+- **Действия:** разобрать и просмотреть извлечённый текст, записать происхождение и подтверждение, загрузить принятый материал в LightRAG.
+- **Исключения:** неверный ввод, ошибки извлечения и индексации показываются с возможностью восстановления; последний пригодный источник сохраняется. Извлечённый текст проверяется перед заменой подтверждённого.
+- **Приёмка:** типы и лимиты ввода, проверка и подтверждение, неудачные обновления, ответ по принятому источнику. Дополнительные парсеры разрабатываются по потребности тем.
 
-#### 5.2.2 UC-2: Get a FAQ answer
+#### 5.3.4 UC-7: Просмотреть обратную связь и статистику
 
-- **Actor / release**: Applicant; Release 1.
-- **Goal / trigger**: Receive a curated answer to a question matching an eligible FAQ entry.
-- **Actions**: Return the confirmed answer, apply policy/validity checks and record the FAQ match for quality measurement.
-- **Exceptions**: A weak or ambiguous match continues to retrieval or an honest refusal.
-- **Acceptance**: Check correct matches, neighbouring meanings, expired entries and absence of answer-generation/tool-loop calls on a hit. Account for embedding work separately.
+- **Участники / релиз:** наблюдатель/администратор, релиз 1; очередь редактора — релиз 2.
+- **Цель:** видеть разрешённые вопросы, отзывы, качество и использование.
+- **Действия:** разбирать спорные вопросы, задержки и ошибки, минимизировать персональные данные; считать по неделям уникальных пользователей, реальные вопросы, долю вопросов без ответа и долю обратной связи.
+- **Расширение в релизе 2:** отдельная очередь, оценка одним нажатием, расширенные панели и алерты.
+- **Приёмка:** проверить доступ и показатели по источникам; отсутствие измерений показывать явно. Подтвердить использование более чем одним реальным пользователем.
 
-#### 5.2.3 UC-3: Track admission ranking
+#### 5.3.5 UC-8: Проверить качество ответов
 
-- **Actor / release**: Applicant; Release 3.
-- **Goal / trigger**: Use `/track` to receive changes in admission-list position.
-- **Actions**:
-  1. Validate the supplied 7-character identifier and create a subscription.
-  2. Retrieve source lists and compare with the last successful snapshot.
-  3. Persist changed positions and pending notifications.
-  4. Deliver changes within one hour of the source-list update. `/untrack` stops future notifications.
-- **Exceptions**: Ask the applicant to check an identifier absent from the list. On a source outage, retain the last valid snapshot and retry.
-- **Acceptance**: Check valid/missing IDs, change/no-change, retry, unsubscribe and end-to-end notification latency under the agreed campaign load.
+- **Участники / релиз:** администратор и проверяющий команды из #346, релиз 1. Владельцы процедур подтверждают факты по мере доступности. Автоматические проверки содержимого/моделей — релиз 2.
+- **Цель:** проверить выбранные темы до запуска и после значимых исправлений.
+- **Действия:** вести версии обезличенных вопросов, ID, тем, источников и ответов; запустить полный путь обработки; применить ассерты и LLM-судью; сравнить с базовым результатом и порогом, сохранить результаты, ошибки и конфигурацию.
+- **Расширение в релизе 2:** автоматическая проверка каждой правки содержимого/моделей, блокировка продвижения при регрессии.
+- **Приёмка:** FR-8 и NFR-3/NFR-4; записать результаты каждого случая, ошибки зависимостей, неверный вывод судьи и превышение бюджета. Изолированные и живые прогоны помечаются отдельно. В релизе 1 достаточно CLI-отчёта; панели показывают его фактические значения.
 
-### 5.3 Staff use-cases
+### 5.4 Управление доступом сотрудников
 
-#### 5.3.1 UC-4: Collect and publish confirmed knowledge
+#### 5.4.1 UC-9: Войти в панель
 
-- **Actors / release**: Administrator and Procedure owner; Release 1. Content editor joins in Release 2.
-- **Goal / trigger**: Resolve a frequent unanswered question or correct a procedural answer.
-- **Actions**:
-  1. Identify the responsible procedure owner and obtain the answer.
-  2. Record the source, confirmer, dates and validity; record any contact route separately.
-  3. An authorised administrator checks the confirmation and saves the correction through the staff panel.
-  4. Update retrieval data and verify the corrected answer in both messengers.
-- **Exceptions**: Keep unconfirmed content out of authoritative answers; recheck expired records. On a failed update, preserve the last valid source and report the failure.
-- **Release 2 extension**: In-application draft → approval → publication, immutable history and restoration of a valid previous revision.
-- **Acceptance**: A university staff member corrects a confirmed answer without a code release and observes it in Telegram/MAX. Check the full approval/history/rollback cycle in Release 2.
+- **Участники / релиз:** администратор, наблюдатель, суперадминистратор — релиз 1; редактор — релиз 2.
+- **Цель и действия:** войти активной учётной записью, получить JWT и выполнять разрешённые сервером операции.
+- **Исключения:** неверные данные, просроченный токен и отключённый аккаунт отклоняются.
+- **Приёмка:** успешный/неудачный вход, серверные права и запрет изменений наблюдателю. В релизе 2 — ограничения редактора.
 
-#### 5.3.2 UC-5: Manage FAQ, abbreviations and knowledge sources
+#### 5.4.2 UC-10: Пригласить сотрудника
 
-- **Actors / release**: Administrator; Release 1. Content editor and extended workflow in Release 2.
-- **Goal / trigger**: Correct content through the staff panel.
-- **Actions**: Edit authorised FAQ, abbreviations, source content and procedural/routes data; check required confirmations and verify that updates reach every serving process.
-- **Policy**: Record each rule's source and status. The confirmed rule prohibits recommending a programme. Additional warning wording and score-triggered paid-enrolment recommendations require confirmation.
-- **Release 2 extension**: Versioned policy registry, publication history, content-only permissions and content rollback.
-- **Acceptance**: Check permissions, source/confirmation/expiry and visibility in both messengers. Reject unauthorised changes and exclude unconfirmed/expired content from authoritative answers.
+- **Участник / релиз:** суперадминистратор, релиз 1.
+- **Цель и действия:** выдать одноразовое приглашение с разрешённой ролью; сотрудник регистрируется по коду и паролю.
+- **Предусловие:** первого суперадминистратора создают при контролируемой настройке до публичного доступа.
+- **Исключения:** использованные, просроченные и неверные коды отклоняются; конкурентное использование и создание первого аккаунта ограничиваются.
+- **Приёмка:** роль, срок/повтор кода и защищённая начальная настройка, включая конкурентные попытки.
 
-#### 5.3.3 UC-6: Add a document or URL
+## 6. Нумерованные функциональные требования
 
-- **Actors / release**: Administrator; Release 1 for sources needed by selected topics. Content editor and workflow integration in Release 2.
-- **Goal / trigger**: Submit a supported PDF/CSV file or URL as a knowledge source.
-- **Actions**: Parse and inspect the extracted text, record provenance and required confirmation, then ingest the accepted content into LightRAG.
-- **Exceptions**: Report invalid input, extraction or indexing failures with a recoverable state; preserve the last usable confirmed source. Extracted text requires review before replacing confirmed content.
-- **Acceptance**: Check input types/limits, review and confirmation, failed updates and an answer using the accepted source. Develop additional parsers as release topics require them.
+Каждое требование относится к указанному релизу; UC ссылаются на раздел 5.
 
-#### 5.3.4 UC-7: Inspect feedback and request statistics
+### 6.1 FR-1: Начало работы и ответы по источникам
 
-- **Actors / release**: Viewer / Administrator; Release 1. Content editor review queue in Release 2.
-- **Goal / trigger**: Inspect authorised questions, feedback and quality/usage information.
-- **Actions**: Review unanswered/disputed questions and measured usage, latency and errors; minimise personal data. Record weekly unique users, real-question count, unanswered rate and feedback rate with an observation window.
-- **Release 2 extension**: Dedicated editor queue, one-action feedback, expanded dashboards and alerting.
-- **Acceptance**: Check access restrictions and measured values; display missing measurements as unavailable. Confirm real public use against targets recorded before launch, including a user count greater than one.
+- **Релиз / сценарии:** релиз 1, UC-1; исторические баллы и согласованный виджет — релиз 2.
+- **Требование:** Telegram/MAX поддерживают `/start`, вопросы и общий путь сокращения → FAQ → поиск/инструменты. Используются актуальные источники, различия программ объясняются без выбора за человека. Пробелы и просрочка объясняются, контакт выдаётся по подтверждению. Релиз 2 уточняет контекст исторических баллов.
+- **Проверка:** начало работы, поддерживаемые/неподдерживаемые вопросы, отсутствие/просрочка источников и контактов, неоднозначные баллы и отказы зависимостей в каждом канале. Выдуманные сведения/маршруты, несогласованные прогнозы и рекомендации выбора проваливают проверку.
 
-#### 5.3.5 UC-8: Check answer quality
+### 6.2 FR-2: Готовые ответы FAQ
 
-- **Actors / release**: Administrator and the team reviewer named in #346; procedure owners confirm domain facts when available. Release 1; automated content/model checks in Release 2.
-- **Goal / trigger**: Check selected topics before launch and after relevant corrections.
-- **Actions**:
-  1. Maintain versioned anonymised questions, stable IDs, topics, sources and confirmed reference answers.
-  2. Run the product pipeline, including abbreviation, FAQ, retrieval and tool paths.
-  3. Apply deterministic assertions and an LLM judge where specified.
-  4. Compare with the reviewed baseline/threshold and retain case outcomes, errors and dataset/model/content configuration.
-- **Release 2 extension**: Automatic checks on each content/model change and promotion blocked by regression.
-- **Acceptance**: Apply FR-8 and NFR-3/NFR-4. Record per-case results, including dependency errors, malformed judge output and exceeded budgets. Label offline integration and live-quality runs separately. Release 1 accepts a CLI report; dashboards must show its actual values.
+- **Релиз / сценарии:** релиз 1, UC-2.
+- **Требование:** подходящее совпадение возвращает актуальный подтверждённый FAQ. Слабое/неоднозначное — поиск или объяснение пробела. При совпадении пропускаются генерация и цикл инструментов.
+- **Проверка:** точные/соседние смыслы, просрочка и запасной путь. По запросам провайдеру проверить отсутствие генерации, эмбеддинги учесть в NFR-4.
 
-### 5.4 Staff access management use-cases
+### 6.3 FR-3: Подписки и уведомления
 
-#### 5.4.1 UC-9: Sign in to the staff panel
+- **Релиз / сценарии:** релиз 3, UC-3.
+- **Требование:** проверка семисимвольного ID, хранение подписок и ожидающих уведомлений, сравнение с последним успешным списком, отписка и сохранение данных при отказе источника. Доставка по NFR-2.
+- **Проверка:** корректные/отсутствующие ID, изменённые/прежние списки, отказ, повтор и отписка. Измерить время от помеченного обновления источника до доставки.
 
-- **Actors / release**: Administrator / Viewer / Superadministrator; Release 1. Content editor in Release 2.
-- **Goal / trigger**: Open the panel and authenticate to perform authorised work.
-- **Actions**: Validate an active account, issue a JWT and enforce role permissions on API operations.
-- **Exceptions**: Reject invalid credentials, expired tokens and deactivated accounts.
-- **Acceptance**: Check successful/failed login, server-side permissions and denial of mutations to viewers. Check editor restrictions when that role is introduced in Release 2.
+### 6.4 FR-4: Сбор и публикация подтверждённых источников
 
-#### 5.4.2 UC-10: Invite a staff member
+- **Релиз / сценарии:** релиз 1, UC-4; согласование, неизменяемая история и откат — релиз 2.
+- **Требование:** сохранять источник, подтвердившего, дату и срок процедурных ответов и контактов. Администратор публикует правку через панель и проверяет Telegram/MAX. При ошибке индексации сохраняется последняя действующая версия. Полный процесс релиза 2 — в SAD.
+- **Проверка:** провести правку от подтверждения до обоих ответов. Проверить отсутствие подтверждения, просрочку и ошибку индексации; в релизе 2 — согласование, историю и восстановление действующей прежней версии.
 
-- **Actor / release**: Superadministrator; Release 1.
-- **Goal / trigger**: Provide a colleague with an account and an allowed role.
-- **Actions**: Issue a one-time invitation; the invitee registers with the code and password.
-- **Precondition**: Provision the initial superadministrator under controlled setup before public access.
-- **Exceptions**: Reject used, expired and invalid invitations; prevent concurrent invitation reuse or initial-account creation.
-- **Acceptance**: Check role assignment, invitation expiry/reuse and protected bootstrap, including concurrent attempts.
+### 6.5 FR-5: Общее содержимое и правила
 
-## 6. Numbered functional requirements
+- **Релиз / сценарии:** релиз 1, UC-5; права редактора, версии правил и откат — релиз 2.
+- **Требование:** сотрудники правят разрешённые FAQ, сокращения, источники и маршруты; сохраняются источник и статус правил. Все bot/API-процессы загружают опубликованные изменения, включая перезапуск.
+- **Проверка:** сравнить версии и ответы разных процессов после правки/перезапуска; проверить запрет изменений, исключение просроченных/неподтверждённых записей и процесс публикации/восстановления своего релиза из SAD.
 
-Each requirement applies to the release listed below. UC references point to the scenarios in section 5.
+### 6.6 FR-6: Проверенная загрузка документов и URL
 
-### 6.1 FR-1: Onboarding and grounded answers
+- **Релиз / сценарии:** релиз 1 для выбранных тем, UC-6; расширенный процесс — релиз 2.
+- **Требование:** принимать поддерживаемые PDF/CSV и URL, проверять ввод, извлечение и происхождение, получать подтверждение перед публикацией. Ошибки показывать, пригодное содержимое сохранять.
+- **Проверка:** корректные/неверные/граничные данные по заданным лимитам, отказы парсера/индекса и ответ по принятому источнику. Парсеры добавляются по потребности тем.
 
-- **Release / use-cases**: Release 1, UC-1; historical-score comparison and an agreed nsu.ru widget in Release 2.
-- **Requirement**: Telegram/MAX support `/start`, questions and the shared abbreviation → FAQ → retrieval/tool answer path. Use current sources, explain programme differences and leave the choice to the applicant. When evidence is missing or expired, explain the gap and provide a confirmed contact where available. Release 2 adds historical-score comparison with year, programme and missing-data clarification.
-- **Verification**: In each released channel check onboarding, supported/unsupported questions, missing or expired sources/routes, ambiguous scores and dependency failures. Fabricated facts, routes, unapproved predictions and programme recommendations fail the check.
+### 6.7 FR-7: Обратная связь и использование
 
-### 6.2 FR-2: Curated FAQ answers
+- **Релиз / сценарии:** релиз 1, UC-7; отдельные очереди, оценка одним нажатием и расширенная аналитика — релиз 2.
+- **Требование:** разрешённый просмотр трасс, спорных вопросов и отзывов с минимумом персональных данных. За указанный период считать пользователей, вопросы, доли без ответа и с обратной связью. Релиз 1 требует более одного реального пользователя и правку сотрудником.
+- **Проверка:** сверить показатели с обезличенными событиями; записать период, часовой пояс, ключ подсчёта пользователей, исключить тестовый/служебный трафик. Доля без ответа — от всех подходящих вопросов, обратная связь — от всех доставленных ответов. Пропуски данных показывать явно.
 
-- **Release / use-cases**: Release 1, UC-2.
-- **Requirement**: A suitable semantic match returns a current confirmed FAQ answer. Weak or ambiguous matches continue to retrieval or an explanation of the missing information. A FAQ hit skips generation and the tool loop.
-- **Verification**: Check exact and neighbouring meanings, expired answers and fallback. Inspect the provider trace: count embeddings under NFR-4 and verify that a hit makes no generation calls.
+### 6.8 FR-8: Версии проверок качества и доказательства готовности
 
-### 6.3 FR-3: Ranking subscriptions and notifications
+- **Релиз / сценарии:** релиз 1, UC-8; автоматические проверки содержимого/моделей — релиз 2.
+- **Требование:** обезличенные вопросы со стабильными ID, темами, источниками и записями проверки. Сохранять ассерты, оценки судьи, сравнение с базовым результатом и NFR-3/NFR-4, версии набора, кода, содержимого и моделей. Внутреннее подтверждение по #346 и позднейшее экспертное хранятся отдельно.
+- **Проверка:** проверить состав и отчёт, пересчитать долю успехов, отклонить неполный прогон. Запускать сценарии до релиза и после значимых правок; изолированную интеграцию и живое качество помечать отдельно. В релизе 2 проверить автоматические ограничения продвижения.
 
-- **Release / use-cases**: Release 3, UC-3.
-- **Requirement**: Validate the 7-character applicant ID, keep subscriptions and pending notifications, compare source lists with the last successful snapshot and support unsubscribe. Preserve the last valid data during a source failure. Meet NFR-2's delivery limit.
-- **Verification**: Check valid/missing IDs, changed/unchanged lists, source failure, retries and unsubscribe. Measure from a timestamped source update to notification delivery.
+[План эталонного набора](Эталонный-набор) задаёт темы, контекст кампании, источники,
+ответственного и временный реестр подтверждений.
 
-### 6.4 FR-4: Confirmed source collection and publication
+### 6.9 FR-9: Авторизация и права сотрудников
 
-- **Release / use-cases**: Release 1, UC-4; approval, immutable history and rollback in Release 2.
-- **Requirement**: Staff record the source, confirmer, confirmation date and validity of procedural answers and contacts. An authorised administrator publishes a confirmed correction through the panel and checks its effect in Telegram/MAX. Retain the source and preserve the last valid version if indexing fails. Release 2 follows SAD's full publication lifecycle.
-- **Verification**: Follow one correction from confirmation to answers in both messengers. Check missing confirmation, expiry and failed indexing; in Release 2 check approval, history and restoration of a valid previous revision.
+- **Релиз / сценарии:** релиз 1, UC-9; редактор содержимого — релиз 2.
+- **Требование:** проверять активность аккаунта и JWT, применять матрицу прав на сервере. Наблюдатель только читает, редактор релиза 2 меняет только содержимое. Публичные вопросы доступны без учётной записи сотрудника.
+- **Проверка:** корректные/неверные данные, просрочка, отключение аккаунта, запрещённые изменения и изоляция сессий по NFR-7.
 
-### 6.5 FR-5: Shared content and policy maintenance
+### 6.10 FR-10: Контролируемый доступ новых сотрудников
 
-- **Release / use-cases**: Release 1, UC-5; content-only editing, policy versions and rollback in Release 2.
-- **Requirement**: Authorised staff edit FAQ, abbreviations, sources and routes in the panel. Keep each policy's source and approval status. Every bot/API process must load the published changes, including after restart.
-- **Verification**: Compare serving revisions and answers across processes after update/restart. Check denied edits and exclusion of expired/unconfirmed records. Exercise SAD's publication and recovery procedure for the release being accepted.
+- **Релиз / сценарии:** релиз 1, UC-10.
+- **Требование:** первый суперадминистратор создаётся при контролируемой настройке, дальнейшие аккаунты — по разрешённым одноразовым приглашениям с ролью.
+- **Проверка:** валидность/просрочка, роль, однократность и конкурентное использование кода/начальная настройка. Неудачная попытка не создаёт лишних аккаунтов.
 
-### 6.6 FR-6: Reviewed document and URL ingestion
+## 7. Нумерованные нефункциональные требования
 
-- **Release / use-cases**: Release 1 for selected topics, UC-6; extended workflow in Release 2.
-- **Requirement**: Accept supported PDF/CSV files and URLs. Validate input, review extraction and provenance, and obtain confirmation before publication. Report parser/index failures and preserve usable confirmed content.
-- **Verification**: Check valid, invalid and boundary inputs against the recorded file/URL limits. Reproduce parser/index failures and obtain an answer from an accepted source. Add parsers as required by the selected release topics.
+**Черновые цели, уточняемые измерениями:** 50 проверенных вопросов, 90% корректных
+ответов, максимум 3 вызова провайдеров на вопрос, восстановление за 4 часа,
+потеря данных максимум за 24 часа. Фактические результаты сохраняются в отчёте приёмки.
 
-### 6.7 FR-7: Feedback and measured usage
+### 7.1 NFR-1: Среда и развёртывание
 
-- **Release / use-cases**: Release 1, UC-7; dedicated queues, one-action feedback and expanded analytics in Release 2.
-- **Requirement**: Staff can inspect authorised traces, unanswered/disputed questions and feedback with personal data minimised. Report unique users, question count, unanswered rate and feedback rate over a stated period. Release 1 requires more than one real public user and a staff content correction.
-- **Verification**: Compare aggregates with anonymised source events. Record the period, timezone and user-counting key; exclude tests/service traffic and verify distinct real users. Divide unanswered questions by all eligible questions, and feedback entries by all delivered answers. Mark missing data as unavailable.
+- **Релиз:** 1; планировщик — 3, согласованный виджет — 2.
+- **Требование:** Linux x86-64, Python >=3.12 (проверенная CI: 3.13), backend из SAD и Nuxt/TypeScript. В `abitur-web/.mise.toml` закреплены Node.js 24.18.1, Bun 1.4.4, Task 3.54.0, Lefthook 2.2.2; Bun также в `package.json`. PostgreSQL/Redis внутри сети, панель за HTTPS и авторизацией, исходящие соединения с мессенджерами/провайдерами разрешены.
+- **Проверка:** манифесты, файлы зависимостей, сеть, изолированный запуск и проверка каналов/панели; записать версии и разрешённые маршруты. Планировщик/виджет проверять в их релизах.
 
-### 6.8 FR-8: Versioned quality checks and release evidence
+### 7.2 NFR-2: Время ответа и уведомления
 
-- **Release / use-cases**: Release 1, UC-8; automated content/model checks in Release 2.
-- **Requirement**: Keep anonymised reference questions with stable IDs, topics, sources and review records. Run the product pipeline and retain assertions, judge results and comparison with the baseline and NFR-3/NFR-4. Record dataset, application, content and provider/model versions. Under #346, team confirmation is labelled internal; later expert/procedure-owner confirmation gets a separate record.
-- **Verification**: Inspect the dataset manifest and per-case report, reproduce the pass rate and reject incomplete runs. Run the release cases before launch and after relevant corrections. Label offline integration and live answer-quality results separately. Check automated promotion gates in Release 2.
+- **Релиз:** 1 для вопросов, 3 для списка.
+- **Требование:** полный ответ или честное объяснение ограничения за **30 секунд**, включая очередь, поиск, повторы и доставку. Превышение — неуспех. Уведомление о списке — за **1 час** от обновления источника.
+- **Проверка:** время получения/доставки в каждом канале при заданных вопросах, параллелизме и модели; FAQ, RAG, инструменты и отказы. Для уведомлений — помеченное обновление и весь путь обнаружения/доставки с повторами. Отдельно записать стартовую и кампанийную нагрузку.
 
-The [reference-set plan](Эталонный-набор) defines the draft topic allocation,
-campaign context, sources, team owner and temporary review register for #346.
+### 7.3 NFR-3: Готовность набора и качество
 
-### 6.9 FR-9: Staff authentication and role enforcement
+- **Релиз:** 1, затем повтор для тем следующих релизов.
+- **Черновое требование:** до запуска зафиксировать состав **50 уникальных проверенных вопросов**; минимум **90% (45 из 50)** проходят все обязательные проверки. У каждого есть источник, проверивший, дата и уровень подтверждения; внутренняя проверка разрешена по #346. На заморозке 13 ноября фиксируются цель и оставшийся сбор.
+- **Проверка:** ID, размер набора, источники и подтверждения. Формула: `100 × успешные случаи / 50`. Таймауты, ошибки зависимостей/судьи и пропуски — неуспех. Недостаточный или непроверенный набор не проходит готовность. Выдуманные факты/маршруты и выбор программы за человека проваливают отдельную проверку безопасности независимо от процента. Применить ассерты и рубрику каждого случая.
+- **Доказательства:** точный состав/версия, режим и результаты каждого случая; фактический сбор и проверка отражаются в #346.
 
-- **Release / use-cases**: Release 1, UC-9; content-only editor in Release 2.
-- **Requirement**: Authenticate active staff accounts, validate JWTs and enforce the role matrix on the server. Viewers have read-only access; Release 2 editors can change content only. Public messenger questions are available without staff credentials.
-- **Verification**: Check valid/invalid credentials, expired tokens, deactivated accounts, denied mutations and session isolation under NFR-7.
+### 7.4 NFR-4: Бюджет моделей на вопрос
 
-### 6.10 FR-10: Controlled staff onboarding
+- **Релиз:** 1 и последующие.
+- **Черновое требование:** максимум **3 вызова провайдеров моделей на вопрос**: генерация, продолжения инструментов, оценка/переформулирование CRAG, эмбеддинги, классификация, повторы и вызванная вопросом фоновая работа. Каждый запрос/повтор считается один раз, попадание в кэш без запроса — ноль. Сам SQL/инструмент вызовом модели не считается.
+- **Проверка:** считать на границах провайдеров и объединять по ID запроса между процессами. Проверить FAQ, поиск, инструменты, повторы и ошибки. Для приёмки нужен полный учёт; лимит вызовов и порог качества проверяются независимо.
+- **Расходы:** провайдер/модель, размер пакета, входные/выходные токены, эмбеддинги, квоты и настройки. Судья, загрузка и индексация показываются отдельно и включаются в общий отчёт. Числовой лимит токенов на весь вопрос согласуется отдельно.
 
-- **Release / use-cases**: Release 1, UC-10.
-- **Requirement**: Create the first superadministrator through controlled setup. Subsequent staff accounts require authorised, single-use invitations carrying an allowed role.
-- **Verification**: Check invitation validity/expiry, role assignment, single use and concurrent reuse/bootstrap attempts. Failed attempts must leave no extra accounts.
+### 7.5 NFR-5: Доступность и разбор отказов
 
-## 7. Numbered non-functional requirements
+- **Релиз:** 1; расширенный мониторинг/алерты — 2.
+- **Требование:** **99,0% за полный календарный месяц отдельно для каждого мессенджера**. Считать плановые и внеплановые простои, записывать часовой пояс. Общая ошибка, 5xx и превышение NFR-2 — отказ; обоснованный отказ по теме — допустимый ответ.
+- **Проверка:** до запуска настроить сквозные пробы и отметки отказов/восстановления, записать расписание и конфигурацию. Формула: `100 × (длительность месяца − простой) / длительность месяца`. При пробелах мониторинга месячный результат остаётся непроверенным. Сохранять FR-7/FR-8 и проверить ограниченную работу при отказе зависимостей.
 
-The following targets are **drafts to be checked and refined by measurements**:
-50 reviewed questions, 90% correct answers, at most 3 provider calls per question,
-recovery within 4 hours and data loss of at most 24 hours. Keep actual results with each acceptance report.
+### 7.6 NFR-6: Восстановление и потеря данных
 
-### 7.1 NFR-1: Runtime and deployment constraints
+- **Релиз:** 1 для ручного SQL/LightRAG-восстановления; расширенные учения/откат — 2.
+- **Черновое требование:** время восстановления **RTO <=4 часов**, потеря данных **RPO <=24 часов**. Восстанавливаются SQL/источники и соответствующие файлы LightRAG. До запуска назначить ответственного с доступом к копиям и инструкции. Релиз 2 добавляет откат одной командой, минимум двух получателей алертов и проверенное перестроение индекса.
+- **Проверка:** в изолированной среде создать синтетические данные с временем, согласованные копии и контролируемый отказ. RTO считать от отказа через обнаружение, действия сотрудника, восстановление и успешные проверки каналов/содержимого. RPO — от отказа до самой новой согласованной восстановленной точки. Проверить SQL/индекс, актуальность, удаление/отзыв источников, сохранить время копий и событий. Проверить доступ ответственного; для релиза 2 доставить учебный алерт минимум двум назначенным получателям и проверить доступ к инструкции.
 
-- **Release**: Release 1; ranking scheduler in Release 3 and an agreed widget in Release 2.
-- **Requirement**: Use Linux x86-64, Python >=3.12 (reviewed CI: 3.13), the backend stack in SAD and the Nuxt/TypeScript staff client. Frontend tools are pinned in `abitur-web/.mise.toml`: Node.js 24.18.1, Bun 1.4.4, Task 3.54.0 and Lefthook 2.2.2; `package.json` also pins Bun. Keep PostgreSQL/Redis internal, staff HTTP behind HTTPS and authorisation, and required outbound messenger/provider connections available.
-- **Verification**: Inspect manifests, locks and network configuration. Run isolated startup and channel/panel smoke checks; record deployed versions and approved routes. Check the scheduler/widget when accepting their release.
+### 7.7 NFR-7: Доступ, данные и изоляция
 
-### 7.2 NFR-2: Response and notification time
+- **Релиз:** 1; редактор и управление публикацией — 2.
+- **Требование:** FR-9/FR-10 на сервере, изоляция канал/пользователь/сессия. Проверять ввод, инструменты, файлы и URL, ограничивать запросы и внедрение инструкций. Определить собираемые поля, передачу во внешние LLM, доступ, хранение, удаление и копии. Исключить секреты, минимизировать персональные данные в журналах и примерах.
+- **Проверка:** матрица ролей и враждебные случаи для токенов/приглашений, коллизий сессий, загрузок, инструментов и недоверенного текста. Проверить правила данных и изолированные удаление/восстановление всех хранимых и производных данных, включая индексы и копии.
 
-- **Release**: Release 1 for questions; Release 3 for ranking notifications.
-- **Requirement**: Deliver a complete answer or an honest limitation within **30 seconds**, including queueing, retrieval, retries and delivery. Longer responses fail the check. Deliver ranking notifications within **1 hour** of the source-list update.
-- **Verification**: Record reception/delivery timestamps for each messenger with a fixed request mix, concurrency and model configuration. Include FAQ, RAG/tools and failure paths. For notifications, inject timestamped updates and measure detection through delivery, including retries. Record launch-load and campaign-load results separately.
+### 7.8 NFR-8: Поддержка и развитие
 
-### 7.3 NFR-3: Reference-set readiness and answer quality
+- **Релиз:** 1; автоматизация, наблюдаемость и полный процесс содержимого — 2.
+- **Требование:** разделить адаптеры, обработку ответов, поиск, инструменты и содержимое. Согласовывать API с клиентом и переиспользовать правила для согласованного виджета. Расширять набор для новых тем/инструментов/каналов. Релиз 1 — ручные повторяемые выкладка/восстановление и просмотр ошибок. Релиз 2 — автоматическое продвижение, проверки, алерты и откат. Хранить доказательства использования/правки сотрудником, разбирать экстренные релизы по итогам кампании.
+- **Проверка:** интерфейсы, слои, контракты и регрессии; правка сотрудника без выпуска кода, прохождение инструкции выкладки/восстановления. На заморозке записывать конфигурацию, результаты и оставшиеся работы с ответственными и сроками.
 
-- **Release**: Release 1; repeat on the included topics for later releases.
-- **Draft requirement**: Before launch, freeze a manifest of **50 unique reviewed questions**. At least **90% (45 of 50)** must pass every required check. Record each source, reviewer, review date and confirmation level; internal team review is allowed under #346. The 13 November requirements freeze records the target and remaining collection work.
-- **Verification**: Check IDs, manifest size, sources and review records. Calculate `100 × passed cases / 50`. Count timeouts, dependency/judge errors and skipped cases as failures. An undersized or unreviewed dataset fails readiness. Fabricated facts/routes and programme-choice recommendations fail a separate safety check regardless of the percentage. Apply each case's assertions and judge rubric.
-- **Evidence**: Retain the exact manifest/version, run mode and per-case results. #346 records the actual number collected and reviewed.
-
-### 7.4 NFR-4: Request-wide model budget and accounting
-
-- **Release**: Release 1 and later releases.
-- **Draft requirement**: At most **3 model-provider calls per user question**. Count generation, tool-loop continuation, CRAG grading/reformulation, embeddings, classification, retries and asynchronous work caused by that question. Each provider request/retry counts once; a cache hit without a provider request counts zero. SQL/tool execution itself uses no model call.
-- **Verification**: Count requests at provider boundaries and join them by request ID across processes. Check each FAQ, retrieval, tool, retry and failure case against the cap. Require complete telemetry before accepting the result. Apply the call cap and quality threshold independently.
-- **Cost evidence**: Report provider/model, batch size, input/output/embedding tokens, quotas and configured execution limits. Report dataset judging, ingestion and indexing costs separately from interactive answers and include them in the total cost report. A numerical token cap still needs a separate decision.
-
-### 7.5 NFR-5: Availability and failure inspection
-
-- **Release**: Release 1; expanded monitoring/alerts in Release 2.
-- **Requirement**: **99.0% availability per full calendar month for each messenger channel**. Count planned and unplanned downtime and record the timezone. Generic error replies, backend 5xx and responses exceeding NFR-2 are failures; a grounded refusal is a valid answer.
-- **Verification**: Establish end-to-end channel probes and timestamped failure/recovery logs before launch. Record the probe schedule and configuration. Calculate `100 × (month duration − unavailable time) / month duration`. Missing monitoring intervals leave the monthly result unverified. Retain FR-7/FR-8 evidence and check safe limited operation during dependency failures.
-
-### 7.6 NFR-6: Recovery and data-loss objectives
-
-- **Release**: Release 1 for manual SQL/LightRAG restore; extended rebuild/rollback exercises in Release 2.
-- **Draft requirement**: **RTO <=4 hours; RPO <=24 hours**. Restore authoritative SQL/content and matching LightRAG data. Before launch appoint an operator with backup/runbook access. Release 2 adds one-command rollback, at least two alert recipients and verified index rebuilding.
-- **Verification**: In an isolated environment, create synthetic timestamped data, take a matching backup set and trigger a controlled failure. Measure RTO from failure through detection, operator response, restore and successful channel/content smoke checks. Measure RPO from failure to the newest consistent recovered data point. Verify SQL/index agreement, source validity and deletion/withdrawal rules. Keep backup timestamps and the recovery timeline. Check operator access; for Release 2 send a controlled alert to at least two named recipients and verify their runbook access.
-
-### 7.7 NFR-7: Access, data protection and isolation
-
-- **Release**: Release 1; content-only role and publication controls in Release 2.
-- **Requirement**: Enforce FR-9/FR-10 on the server and isolate channel/user/session identities. Validate user/source inputs, tools, files and URLs; apply request limits and injection protection. Define collected fields, external-LLM transfers, access, retention, deletion and backup handling. Exclude credentials and minimise personal data in logs and reference cases.
-- **Verification**: Use the role matrix and adversarial cases for tokens/invitations, session collisions, uploads, tools and untrusted text. Inspect data-handling rules and test deletion/restore in isolated fixtures, including derived indexes and backups. Cover all retained data, beyond chat reset/unsubscribe.
-
-### 7.8 NFR-8: Maintainability, delivery and extension
-
-- **Release**: Release 1; automatic deployment, expanded observability and full content workflow in Release 2.
-- **Requirement**: Separate adapters, orchestration, retrieval, structured-data tools and content maintenance. Keep staff API/client contracts aligned and reuse answer/policy logic for an agreed widget. Extend the dataset for new topics/tools/channels. Release 1 uses repeatable manual deployment/recovery and basic inspection. Release 2 adds automatic promotion, content/model checks, alerts and one-command rollback. Retain real-use and staff-correction evidence; review emergency releases after the campaign for maintenance gaps.
-- **Verification**: Review interfaces, layer dependencies and contract/regression checks. Follow a staff correction without a code release and walk through the release's delivery/recovery procedure. At each freeze record configuration, quality evidence and remaining work with owners and target dates.
+[На главную](Home) · [SAD](SAD) · [План релиза](План-релиза)

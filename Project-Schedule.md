@@ -1,23 +1,41 @@
-# Project schedule — Telegram + MAX bot for NSU applicants
+# Планирование проекта
 
-| № | Milestone | Deadline | Artifacts |
-|---|-----------|----------|-----------|
-| 1 | Initiation | September 17, 2025 | Team, vision |
-| 2 | Requirements analysis | October 29, 2025 | SRS, Git repository, task board, project schedule, presentation of software product requirements |
-| 3 | Create knowledge base | November 26, 2025 | Knowledge base v1 |
-| 4 | Risk management | December 18, 2025 | Presentation, proof-of-concept demonstration ("Assist applicants") |
-| 5 | Analysis and design | February 26, 2026 | SAD, test plan; updated SAD reflecting MAX-bot adapter and web admin panel |
-| 6 | MVP | March 26, 2026 | MVP demonstration ("Assist applicants"); Alembic database migrations; golden dataset for relevance evaluation |
-| 7 | Resources for demonstration | April 13, 2026 | Mock site for position tracking; integration with NSU rating parser (`parser/rating.py`); notification pipeline (`bot/notifications.py`) |
-| 8 | Completion of the project | May 28, 2026 | Final presentation and demonstration; test report; up-to-date wiki; release checklist |
+Работа ведётся в [GitHub Projects](https://github.com/orgs/nsu-abitur-bot/projects/1).
+Поле `Sprint` задаёт двухнедельную итерацию, `Status` — состояние задачи:
+`Backlog`, `In progress`, `In review`, `Done`.
 
-## List of project artifacts
+- [Текущий спринт](https://github.com/orgs/nsu-abitur-bot/projects/1/views/1)
+  показывает запланированные задачи, работу и завершённые результаты.
+- [Следующий спринт](https://github.com/orgs/nsu-abitur-bot/projects/1/views/2)
+  используется для подготовки следующей итерации.
+- [Роадмап](https://github.com/orgs/nsu-abitur-bot/projects/1/views/4)
+  показывает задачи на временной шкале.
 
-- Software Requirements Specification (SRS)
-- Software Architecture Document (SAD)
-- Project schedule
-- Risk register
-- Golden dataset (relevance test cases)
-- Release plan
-- Test plan and test report
-- Wiki and README
+## Даты релизов
+
+| Релиз | Заморозка состава и требований | Завершение реализации |
+|---|---|---|
+| 1 | **13 ноября 2026 года**, согласовано в #343 | Дата ещё не согласована |
+| 2 | Дата ещё не согласована | Дата ещё не согласована |
+| 3 | Дата ещё не согласована | Дата ещё не согласована |
+
+При заморозке фиксируются функции, FR/NFR, численные цели, способы проверки
+и оставшиеся работы с ответственными и сроками. Затем готовность реализации
+и запуска проверяется по [плану релиза](План-релиза).
+
+## Контрольные точки курса
+
+Демо и защиты ведутся в майлстоунах:
+[backend](https://github.com/nsu-abitur-bot/abitur-bot/milestones) и
+[frontend](https://github.com/nsu-abitur-bot/abitur-web/milestones).
+Они привязаны к ноябрю, декабрю, марту и маю; точные даты уточняются курсом.
+Сроки майлстоунов и спринтов нужно согласовывать со сроками конкретных релизов.
+
+Проверка 01.11.2026 обнаружила, что у backend-майлстоунов «Демо · ноябрь»
+и «Промежуточная защита · декабрь» стоит дата 01.10.2026. Эти значения требуют
+уточнения. В этой задаче настройки майлстоунов не менялись.
+
+Прежний календарь 2025–2026 учебного года сохранён в истории Wiki. Для текущей
+работы используются ссылки и согласованные даты на этой странице.
+
+[На главную](Home) · [SRS](Software-Requirements-Specification) · [План релиза](План-релиза)

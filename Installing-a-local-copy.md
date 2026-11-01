@@ -1,94 +1,93 @@
-# Установка локальной копии
+# Локальный запуск
 
-Инструкция для разработчика по запуску `abitur-bot` локально без Docker. Веб-панель `abitur-web` устанавливается отдельно по `README.md` в её репозитории.
+Инструкция для разработчика. Команды backend выполняются из `abitur-bot`,
+команды панели — из `abitur-web`. Для разработки нужны отдельные PostgreSQL,
+Redis и настройки тестовых ботов/провайдеров.
 
-## 1. Установить `uv`
+## Backend без Docker
 
-```sh
-# Linux/macOS
-brew install uv
-
-# Windows (PowerShell)
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-## 2. Установить зависимости
+Установите [uv](https://docs.astral.sh/uv/getting-started/installation/)
+и Python >=3.12. Синхронизируйте зависимости:
 
 ```sh
 uv sync
 ```
 
-## 3. Настроить переменные окружения
+Настройте локальное окружение по [инструкции развёртывания](System-deployment).
+Имена и описание настроек хранятся в исходниках; реальные пароли и токены
+передаются локально и не коммитятся.
+
+Каждый компонент запускается в отдельном терминале:
 
 ```sh
-# Linux/macOS
-cp .env.example .env
-# Windows
-copy .env.example .env
-```
-
-Полный список переменных и их назначение — см. [System-deployment](https://github.com/nsu-abitur-bot/abitur-bot/wiki/System-deployment).
-
-Дополнительно для локальной разработки:
-- `TEST_DB_NAME` — имя БД для интеграционных тестов (по умолчанию `abitur_test`). Тесты создают и пересоздают эту базу, поэтому она должна отличаться от рабочей `DB_NAME`.
-
-Для работы потребуются запущенные локально (или доступные по сети) PostgreSQL и Redis. Параметры подключения — `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` и `REDIS_URL`.
-
-## 4. Запустить компоненты
-
-Каждый сервис запускается в отдельном терминале. Бот при старте сам инициализирует БД и применяет миграции (`db/postgres/init_db.py` вызывается из `main.py`), поэтому отдельно запускать `init_db.py` не нужно.
-
-```sh
-# Telegram + MAX боты (инициализирует БД при старте)
+# Боты; при старте выполняется инициализация БД
 uv run python main.py
 
-# FastAPI бэкенд админ-панели (порт 8000)
-uv run uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
+# API панели, доступный только с этого компьютера
+uv run uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 
-# Scheduler: парсинг рейтингов и рассылка уведомлений
+# Планировщик конкурсных списков и уведомлений
 uv run python -m scheduler.main
 ```
 
-## 5. Запуск тестов
+Старт бота применяет миграции и может заполнять справочники. Перед запуском
+проверьте, что выбрана локальная БД. Первого администратора создают отдельной
+командой, описанной на странице развёртывания.
+
+## Проверки backend
 
 ```sh
 uv run pytest -v
 ```
 
-Тесты используют отдельную БД, указанную в `TEST_DB_NAME`.
+Интеграционные тесты создают и пересоздают таблицы. Используйте отдельный
+тестовый PostgreSQL, проверьте `DB_*` и `TEST_DB_NAME`; имя тестовой базы
+должно отличаться от рабочей. До запуска изучите fixtures нужных тестов.
 
-## 6. Запуск через Docker
+Изолированная проверка сборки ответов описана в
+[evals/README.md](https://github.com/nsu-abitur-bot/abitur-bot/blob/main/evals/README.md).
+Она выполняется отдельным процессом с `PYTHON_DOTENV_DISABLED=1` и `--offline`.
+Живой прогон использует модели и хранилища и требует отдельного тестового окружения.
 
-В корне `abitur-bot` лежит `docker-compose.yml`, поднимающий `bot`, `api`, `scheduler`, `postgres` и `redis` одной командой:
+## Backend через Docker
+
+Корневой Compose использует готовый образ backend из GHCR:
 
 ```sh
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-После запуска:
-- FastAPI: `http://localhost:8000` (Swagger — `/docs`)
-- PostgreSQL: `localhost:5432`
-- Redis: `localhost:6379`
-
-Остановка:
+Запускаются `bot`, `api`, `scheduler`, `postgres`, `redis`.
+API опубликован на порту 8000; Swagger — `/docs`. PostgreSQL и Redis доступны
+внутри сети Compose, их порты на хост не публикуются.
 
 ```sh
 docker compose down
 ```
 
-Перезапуск с пересборкой:
+Эта команда останавливает локальные контейнеры. Флаг удаления томов для обычной
+остановки не нужен.
+
+## Панель сотрудников
+
+Версии инструментов закреплены в `abitur-web/.mise.toml`: Node.js 24.18.1,
+Bun 1.4.4, Task 3.54.0 и Lefthook 2.2.2.
 
 ```sh
-docker compose down
-docker compose up -d --build
+mise trust
+mise install
+mise exec -- bun install --frozen-lockfile
+mise exec -- task dev
 ```
 
-Логи конкретного сервиса:
+Перед `task dev` задайте локальные настройки по
+[README панели](https://github.com/nsu-abitur-bot/abitur-web/blob/main/README.md).
+`task check` выполняет проверки типов, стиля и модульные тесты; `task build`
+готовит production-сборку. Для каждого worktree устанавливается собственный
+`node_modules`.
 
-```sh
-docker compose logs -f bot
-docker compose logs -f api
-docker compose logs -f scheduler
-```
+Docker-вариант панели описан в
+[docs/docker.md](https://github.com/nsu-abitur-bot/abitur-web/blob/main/docs/docker.md).
 
-> Docker-сборка веб-панели `abitur-web` описана в её собственном `docs/docker.md`.
+[На главную](Home) · [Развёртывание](System-deployment)

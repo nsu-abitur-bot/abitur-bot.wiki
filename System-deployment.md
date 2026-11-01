@@ -1,88 +1,97 @@
-# Развертывание системы
+# Развёртывание системы
 
-Следуйте инструкциям ниже, чтобы развернуть систему.
+Состояние инструкций сверено 01.11.2026 по backend `c608c31` и frontend `ac65b37`.
+Сервисы на сервере в рамках этой сверки не запускались.
 
-1. Скопируйте файл `.env.example` в `.env`:
+## Конфигурация
 
-```shell
-cp .env.example .env
+Backend получает начальные настройки через окружение. Состав параметров и
+значения по умолчанию описаны в
+[`config/instance.py`](https://github.com/nsu-abitur-bot/abitur-bot/blob/main/config/instance.py).
+Настройки экземпляра, доступные через панель, и начальная настройка описаны в
+[документации демостендов](https://github.com/nsu-abitur-bot/abitur-bot/blob/main/docs/demo-instances.md).
+
+| Группа | Параметры и назначение |
+|---|---|
+| Авторизация | `SECRET_KEY` — секрет подписи JWT; первый superadmin создаётся отдельной CLI-командой |
+| Telegram/MAX | `BOT_TOKEN`, `MAX_BOT_TOKEN`, `TELEGRAM_ENABLED`, `MAX_ENABLED`; для Telegram также параметры прокси и polling-lock |
+| PostgreSQL | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`; Compose задаёт адреса сервисов своей сети |
+| Redis | `REDIS_URL`; корневой Compose требует `REDIS_PASSWORD` |
+| Провайдеры | `LLM_PROVIDER`, `FAQ_EMBEDDING_PROVIDER`, `LIGHTRAG_LLM_PROVIDER`, `LIGHTRAG_EMBEDDING_PROVIDER`, `PDF_PARSER_PROVIDER` |
+| Модели | API-ключи и имена моделей OpenAI/Gemini, параметры вызовов и [профили лимитов](Лимиты-LLM) |
+| Образ backend | `BACKEND_IMAGE_TAG` — выбранный тег образа GHCR |
+| Тесты | `TEST_DB_NAME` и отдельные подключения к тестовым сервисам |
+| Журналирование | `LOG_LEVEL`, `LOG_DIR`; ограничить доступ к журналам и резервным копиям |
+
+Реальные значения секретов хранятся в закрытой конфигурации развёртывания.
+В документацию, Git и команды с записью в историю они не помещаются.
+
+## Контейнеры backend
+
+В каталоге `abitur-bot` после настройки окружения:
+
+```sh
+docker compose pull
+docker compose up -d
 ```
 
-2. Откройте файл `.env` и заполните переменные окружения.
+Корневой `docker-compose.yml` использует образ
+`ghcr.io/nsu-abitur-bot/abitur-bot` с выбранным `BACKEND_IMAGE_TAG`.
+Сервисы: `bot`, `api`, `scheduler`, `postgres`, `redis`.
+`bot` и `api` используют общий каталог данных LightRAG. Резервировать нужно
+SQL и соответствующие ему файлы графа/индекса.
 
-Полный список соответствует `.env.example`. Минимально-необходимые для запуска:
+PostgreSQL/Redis находятся во внутренней сети Compose. API сейчас публикует
+`8000:8000` на интерфейсах хоста. Для публичного сервера требуется HTTPS-прокси
+и ограничение прямого доступа к backend. Конфигурация конкретного сервера
+проверяется отдельно.
 
-### Auth (JWT)
-- `SECRET_KEY` — длинная случайная строка. Сгенерировать: `python -c "import secrets; print(secrets.token_hex(32))"`.
+Бот при старте инициализирует БД, применяет миграции и может загружать справочники.
+Порядок запуска и настройки заполнения данных согласуются для выбранного стенда.
 
-### Telegram
-- `BOT_TOKEN` — токен Telegram-бота, выдаётся [@BotFather](https://t.me/BotFather).
-- `TELEGRAM_SOCKS5_PROXY` — (опционально) SOCKS5-прокси, формат `socks5://user:pass@host:1080`.
-- `TELEGRAM_POLLING_LOCK_FILE` — путь lock-файла, чтобы запускался только один polling-процесс (по умолчанию `/tmp/abitur_telegram_polling.lock`).
+## Первый администратор
 
-### MAX
-- `MAX_BOT_TOKEN` — токен MAX-бота.
+После миграций на доверенном хосте с настройками нужной БД:
 
-### PostgreSQL
-- `DB_HOST` (по умолчанию `localhost`)
-- `DB_PORT` (по умолчанию `5432`)
-- `DB_USER` (по умолчанию `postgres`)
-- `DB_PASSWORD`
-- `DB_NAME` (по умолчанию `abitur`)
-- `DB_ECHO`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` — параметры пула SQLAlchemy.
-
-### Redis
-- `REDIS_URL` — например, `redis://localhost:6379`.
-
-### OpenAI
-- `OPENAI_API_KEY` — https://platform.openai.com/api-keys
-- `OPENAI_SOCKS5_PROXY` — (опционально) прокси для OpenAI API.
-- `OPENAI_MODEL` — модель для ответов (по умолчанию `gpt-4o-mini`).
-- `OPENAI_MAX_TOKENS`, `OPENAI_TEMPERATURE`, `OPENAI_TIMEOUT_SECONDS` — параметры генерации.
-- `OPENAI_GRAPH_MODEL`, `OPENAI_GRAPH_EMBEDDING_MODEL` — модели для LightRAG.
-- `OPENAI_MODEL_VISION` — Vision-модель для парсинга PDF.
-
-### Gemini
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_TEMPERATURE`
-- `GEMINI_GRAPH_MODEL`, `GEMINI_GRAPH_EMBEDDING_MODEL`
-- `GEMINI_MODEL_VISION`
-
-### Выбор провайдеров
-- `LLM_PROVIDER` — провайдер для ответов бота: `openai` или `gemini`.
-- `LIGHTRAG_LLM_PROVIDER` — провайдер для LightRAG (LLM + эмбеддинги).
-- `PDF_PARSER_PROVIDER` — провайдер для парсинга PDF (`gemini` / `openai`).
-
-### Testing
-- `TEST_DB_NAME` — имя БД для интеграционных тестов (по умолчанию `abitur_test`).
-
-### Logging
-- `LOG_LEVEL` — `DEBUG | INFO | WARNING | ERROR | CRITICAL` (по умолчанию `INFO`).
-- `LOG_DIR` — директория логов (по умолчанию `logs`).
-
-3. Запустите контейнеры:
-
-```shell
-docker compose up -d --build
+```sh
+uv run python -m api.auth.bootstrap --username admin
 ```
 
-Compose поднимет сервисы:
-- `bot` — Telegram + MAX боты
-- `api` — FastAPI бэкенд админ-панели (порт `8000`)
-- `scheduler` — периодический парсер рейтингов и рассылка уведомлений
-- `postgres` (порт `5432`) и `redis` (порт `6379`)
+Пароль вводится скрыто с подтверждением. Команда работает при пустой таблице
+администраторов; существующие аккаунты не сбрасывает. Дальнейшая регистрация
+через `POST /api/v1/auth/register` требует одноразового приглашения.
+Подробности и команды для Docker — в
+[инструкции авторизации](https://github.com/nsu-abitur-bot/abitur-bot/blob/main/docs/admin-auth.md)
+и документации демостендов.
 
-4. Если необходимо остановить контейнеры:
+## Обновление и остановка
 
-```shell
+Перед обновлением выберите проверенную версию образа, сохраните совместимые
+резервные копии и подготовьте ручное восстановление по [плану релиза](План-релиза).
+После обновления проверьте вход сотрудников и ответы в обоих ботах.
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Остановка:
+
+```sh
 docker compose down
 ```
 
-5. Перезапуск:
+Workflow `publish-image.yml` собирает и публикует backend в GHCR при push в main.
+Полная автоматическая выкладка на сервер и приёмка после неё — отдельная работа
+релиза 2. Публикацию образа проверяйте по Actions, запуск конкретного стенда —
+по его журналу выкладки и проверкам.
 
-```shell
-docker compose down
-docker compose up -d --build
-```
+## Панель сотрудников
 
-> Веб-панель администратора (`abitur-web`) разворачивается отдельно — см. её собственный `docs/docker.md`.
+`abitur-web` разворачивается отдельно по
+[README](https://github.com/nsu-abitur-bot/abitur-web/blob/main/README.md) и
+[инструкции Docker](https://github.com/nsu-abitur-bot/abitur-web/blob/main/docs/docker.md).
+Настройте адрес backend и закрытые параметры сессий/БД панели. Порты и домены
+выбранного варианта проверьте по его Compose и настройкам HTTPS.
+
+[На главную](Home) · [Локальный запуск](Installing-a-local-copy) · [SAD](SAD)

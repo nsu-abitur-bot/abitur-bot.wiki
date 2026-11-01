@@ -1,232 +1,316 @@
-# Software Architecture Document — Abitur Bot (Telegram + MAX for NSU applicants)
+# Архитектура Abitur Bot — SAD
 
-## 0. Authors
+## 0. Авторы и ответственность
 
-- **Marat Timofeev** — technical architecture and integration decisions.
-- **Maxim Vylegzhanin** — deployment, infrastructure and Telegram/MAX integration.
-- **Mikhail Deshin** — backend, API and PostgreSQL data access.
-- **Alexander Ermakov** — knowledge preparation and quality checks for data and answers.
+- **Марат Тимофеев** — техническая архитектура и интеграционные решения.
+- **Максим Вылегжанин** — развёртывание, инфраструктура, интеграция Telegram/MAX.
+- **Михаил Дешин** — backend, API и доступ к PostgreSQL.
+- **Александр Ермаков** — подготовка знаний, качество данных и ответов.
 
-## 1. Goals and limitations
+## 1. Цели и ограничения
 
-This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software-Requirements-Specification), [Risk-table](Risk-table) and the [Release plan](План-релиза). Release 1 serves applicants in Telegram/MAX and staff through the administration panel. Release 2 adds the extended content/operations workflow and historical-score comparison; an nsu.ru widget requires agreement with the website owners.
+Документ на 2026–2027 учебный год следует [Vision](Vision),
+[SRS](Software-Requirements-Specification), [рискам](Risk-table) и
+[плану релиза](План-релиза). Релиз 1 обслуживает Telegram/MAX и панель сотрудников.
+Релиз 2 добавляет полный процесс содержимого, эксплуатацию и историческое
+сравнение баллов. Виджет nsu.ru требует согласования с владельцами сайта.
 
-**Source review (2026-10-31)**: backend [`ba4f931`](https://github.com/nsu-abitur-bot/abitur-bot/tree/ba4f9315d4d2ef4da2a2bb45c3983a953cc4446a), scoped to indexing, document persistence, cache loading, answer routing and Compose. Frontend observations retain the earlier [`31b5536`](https://github.com/nsu-abitur-bot/abitur-web/tree/31b5536ebd5fc33d0fa3bb50d14bec325d65631d) review from 2026-10-24. Implemented behaviour below is source evidence; the selected publication protocol and deployment diagrams specify work to deliver by the indicated release. Runtime behaviour and production deployment were not tested in this review.
+**Основания проверки.** Решения по публикации и исходное состояние индексатора,
+кэшей и Compose проверены 31.10.2026 по backend
+[`ba4f931`](https://github.com/nsu-abitur-bot/abitur-bot/tree/ba4f9315d4d2ef4da2a2bb45c3983a953cc4446a).
+01.11.2026 по [`c608c31`](https://github.com/nsu-abitur-bot/abitur-bot/tree/c608c31e7e1bd73b6c4eab47d8b81c745621b2b6)
+уточнены регистрация, загрузка URL, публикация образа, настройки и 10 сценариев evals.
+Инструменты frontend сверены по `ac65b37`. Замечания к отображению evals сохранены
+как результат прежнего просмотра `31b5536` от 24.10.2026; текущий UI целиком
+не проверялся. Работа на сервере, восстановление и живое качество здесь не проверялись.
 
-### 1.1 Key functional requirements
+В разделах явно различаются существующий код и решения для реализации.
 
-- Grounded answers about NSU admission and the first weeks after enrolment in Telegram and MAX (Release 1).
-- Procedural knowledge collected from responsible university staff, with provenance, confirmation and expiry; hand-offs only through current confirmed routing records (Release 1).
-- Basic staff-panel corrections of confirmed sources, visible in both messengers without a code release (Release 1); in-application drafts, approval, version history and content rollback (Release 2).
-- Answer policies with recorded sources and `confirmed`, `observed practice` and `proposed` statuses; a versioned in-application registry is Release 2. The confirmed programme-choice rule prohibits recommending which programme to choose.
-- Product-pipeline evaluation, feedback and measured quality/usage information (Release 1).
-- Personal historical-score comparison with clarifying questions (Release 2); an embedded nsu.ru widget only after agreement with the website owners.
-- Admission-list tracking by 7-character applicant ID and change notifications (Release 3).
-- Staff authentication and existing roles (Release 1); content-only editor permissions (Release 2).
+### 1.1 Функциональные требования
 
-### 1.2 Non-functional requirements
+- Ответы по источникам о поступлении и первых неделях в Telegram/MAX — релиз 1.
+- Процедурные знания от ответственных сотрудников с происхождением, подтверждением и сроком; проверенные маршруты обращения — релиз 1.
+- Исправления через панель с проверкой обоих ботов — релиз 1; черновики, согласование, версии и откат — релиз 2.
+- Источник и статус правил `confirmed`, `observed practice`, `proposed`; версионируемый реестр в приложении — релиз 2. Подтверждён запрет выбирать программу за пользователя.
+- Проверка полного пути ответа, обратная связь, качество и использование — релиз 1.
+- Исторические баллы с уточнениями и согласованный виджет — релиз 2.
+- Конкурсные списки по семисимвольному ID и уведомления — релиз 3.
+- Авторизация и существующие роли — релиз 1; права редактора только на содержимое — релиз 2.
 
-- **Performance**: SRS NFR-2 sets 30 seconds per public response and one hour for Release 3 notifications. NFR-4 sets a draft cap of 3 provider calls per question, including embeddings, CRAG, retries and auxiliary work; record tokens and provider quotas separately.
-- **Availability**: Target 99.0% per calendar month for public channels, with documented probes and aggregation rules.
-- **Reliability**: SRS NFR-6 sets draft RTO <=4 hours and RPO <=24 hours for the accepted release. Release 1 uses manual recovery and matching SQL/LightRAG backups; one-command rollback and verified index rebuilding belong to Release 2.
-- **Scalability**: Demonstrate launch and campaign capacity separately; shared storage and process-local state are explicit constraints.
-- **Extensibility**: Channel/provider adapters reuse common answer and policy logic.
-- **Security**: Server-side authorisation, controlled staff onboarding, isolated conversations and defined personal-data handling.
-- **Operability**: A responsible operator, basic health/error inspection, backups and documented manual deployment/recovery (Release 1). Automated delivery, expanded monitoring/alerts, two alert recipients, one-command rollback and recovery exercises are Release 2.
+### 1.2 Нефункциональные требования
 
-### 1.3 Architectural goals
+- **Скорость:** NFR-2 — 30 секунд на полный ответ и 1 час на уведомление релиза 3. NFR-4 — черновой максимум 3 вызова провайдеров на вопрос, включая эмбеддинги, CRAG, повторы и вспомогательную работу; токены и квоты учитываются отдельно.
+- **Доступность:** 99,0% за полный календарный месяц по каждому каналу, с пробами и правилами расчёта.
+- **Восстановление:** NFR-6 — черновые RTO <=4 часов и RPO <=24 часов. Релиз 1 — ручное восстановление согласованных SQL/LightRAG-копий; перестроение индекса и откат одной командой — релиз 2.
+- **Нагрузка:** отдельно проверить первый запуск и приёмную кампанию, учитывая общие хранилища и локальное состояние процессов.
+- **Развитие:** адаптеры каналов/провайдеров используют общую обработку и правила ответа.
+- **Безопасность:** серверные права, контролируемое создание сотрудников, изоляция разговоров и правила персональных данных.
+- **Эксплуатация:** ответственный, просмотр ошибок, копии и ручная инструкция — релиз 1. Автоматизация, мониторинг/алерты, минимум два получателя, откат и учения — релиз 2.
 
-- Support messenger answers and basic staff content corrections in Release 1; extend the content lifecycle in Release 2. A website widget is conditional on website-owner agreement.
-- Make confirmed source records authoritative and retrieval indexes rebuildable derivatives.
-- Keep product orchestration above retrieval, FAQ, data services and providers; evaluate the same orchestration used by the channels.
-- Make content/policy publication visible to every serving process, with failure reporting and recovery.
-- Keep unfinished Release 2/3 features from blocking the first off-season public launch.
+### 1.3 Архитектурные цели
 
-### 1.4 Additional goals, restrictions and preferences
+- Запустить выбранные темы и базовые исправления в релизе 1, полный процесс — в релизе 2.
+- Считать подтверждённые источники основой, а поисковые индексы — восстанавливаемыми производными.
+- Отделить обработку ответа от FAQ, поиска, БД и провайдеров; проверять тот же путь, которым пользуются каналы.
+- Доставлять опубликованные изменения всем отвечающим процессам, сообщать о сбоях и обеспечивать восстановление.
+- Принимать функции следующих релизов в соответствующих этапах, сохраняя возможность первого запуска вне сезона.
 
-- Use the existing Python/FastAPI/SQLAlchemy/LightRAG backend and Nuxt web application. Active retrieval uses LightRAG's graph and built-in vector index, not a separate ChromaDB layer.
-- Cover admission, early-enrolment procedures, master's admission and open days. Museum, courses and partners remain outside scope.
-- Confirmation comes from each procedure owner, rather than an assumed universal expert; public sources alone are insufficient.
-- Not recommending a programme is confirmed by the admissions office. Historical comparison without prediction is the conservative product scope; exact warnings and compulsory paid-enrolment suggestions are not separately approved policy.
-- Keep FR/NFR and UC references. Freeze Release 1 scope and requirements on 13 November 2026: record draft targets, checks and remaining work with owners/dates. Set implementation and launch dates separately.
+### 1.4 Дополнительные ограничения
 
-## 2. Goals analysis
+- Используются Python/FastAPI/SQLAlchemy/LightRAG и Nuxt. Поиск работает через граф и встроенный векторный индекс LightRAG.
+- Темы: поступление, первые действия после зачисления, магистратура и дни открытых дверей. Музей, курсы и отдельные сервисы партнёров вне состава.
+- Процедуры подтверждают их владельцы. Для сведений, отсутствующих в публичных документах, команда получает отдельное подтверждение.
+- Историческое сравнение не прогнозирует поступление. Точные предупреждения и обязательное предложение платного обучения требуют отдельного согласования.
+- FR/NFR и UC сохраняют номера. Заморозка требований релиза 1 — 13.11.2026: числа, проверки, оставшиеся работы, ответственные и сроки. Завершение реализации и запуск датируются отдельно.
 
-### 2.1 LLM replaceability
+## 2. Выбор решений
 
-**Goal**: Replace generation, retrieval or PDF-vision providers without rewriting channels or business rules (SRS FR-1, UC-1, NFR-8).
+### 2.1 Замена LLM-провайдеров
 
-**Possible approaches**:
+**Цель:** менять генерацию, поиск и разбор PDF без переписывания каналов и правил (FR-1, UC-1, NFR-8).
 
-- Direct integration with a particular provider SDK.
-- A shared provider interface, specialised adapters and task profiles.
+**Варианты:** прямой вызов SDK либо общий интерфейс с адаптерами и профилями.
+Выбран общий интерфейс `llm/base.py::BaseLLMProvider`, фабрика `llm/factory.py`
+и реализации `llm/providers/`. Провайдеры выбираются параметрами
+`LLM_PROVIDER`, `LIGHTRAG_LLM_PROVIDER`, `PDF_PARSER_PROVIDER`, параметры задач —
+в `llm/profiles.py`. В схеме экземпляра также отдельно выбираются провайдеры эмбеддингов.
 
-**Analysis**: An abstraction reduces coupling but does not guarantee equivalent output, tools or accounting across providers.
+Смена требует проверки качества, инструментов и учёта расходов. Переход на
+резервного провайдера отрабатывается как эксплуатационная процедура.
 
-**Decision**: Retain `llm/base.py::BaseLLMProvider`, `llm/factory.py` and `llm/providers/`. `LLM_PROVIDER`, `LIGHTRAG_LLM_PROVIDER` and `PDF_PARSER_PROVIDER` select providers independently; `llm/profiles.py` defines task parameters. Changes require appropriate golden-dataset/tool checks. Operational fallback is a target procedure to exercise, not a capability proven by a configuration switch.
+### 2.2 Проверка качества ответа
 
-### 2.2 Automated answer relevance testing
+**Цель:** сохранять проверенные улучшения после правок кода, моделей и содержимого (FR-8, UC-8, NFR-3/NFR-4).
 
-**Goal**: Accumulate verified improvements after application, model and content changes (SRS FR-8, UC-8, NFR-3/NFR-4).
+Проверка одного поиска пропускает FAQ, сокращения, инструменты и правила.
+Выбран `evals/` вокруг `pipeline.llm_client.ask_local_llm`: YAML v1, ассерты,
+необязательный LLM-судья, ограничения параллелизма/ожидания и проверенный базовый
+результат. CI выполняет изолированный прогон. Перед запуском проверяются
+50 подтверждённых вопросов по черновому порогу 90%; по #346 записываются
+источник, проверивший, дата, уровень подтверждения и фактически готовый объём.
+Внутреннее и позднейшее экспертное подтверждения хранятся отдельно.
 
-**Analysis**: Retrieval-only tests miss FAQ, abbreviation expansion, tools and policy. Offline integration checks do not establish live-model quality or expert approval.
+### 2.3 Управление базой знаний
 
-**Decision**: Use `evals/` around `pipeline.llm_client.ask_local_llm`: YAML v1 scenarios, assertions, an optional judge, bounded concurrency/timeouts and a reviewed baseline. CI runs isolated offline checks. Before launch, evaluate 50 reviewed questions against NFR-3's draft 90% threshold. Record each source, reviewer, date and confirmation level under #346. Keep internal and later expert confirmation separate, and report the actual prepared volume and live results.
+**Цель:** сотрудники исправляют ответы и маршруты через панель (FR-4/FR-5/FR-9, UC-4/UC-5/UC-9).
 
-### 2.3 Knowledge base administration
+Существующие формы CRUD нужно дополнить происхождением, сроком, подтверждением,
+историей и правами редактора. Сохранение SQL должно завершаться обновлением
+LightRAG и кэшей всех процессов.
 
-**Goal**: University staff correct answers/routes without developers (SRS FR-4/FR-5/FR-9, UC-4/UC-5/UC-9).
+В релизе 1 сотрудник вносит подтверждённую правку и проверяет оба бота;
+подтверждение можно записать рядом с источником. Для полного процесса релиза 2
+выбраны неизменяемые исходные версии в PostgreSQL, подготовка индекса до
+активации и явная текущая публикация. Состояния и восстановление — в разделе 4.4.
 
-**Analysis**: CRUD screens do not provide provenance, confirmation, expiry, history or a content-only role. SQL persistence alone does not complete publication across LightRAG and process-local caches.
+### 2.4 FAQ и RAG
 
-**Release 1**: Staff correct confirmed sources through the panel, record source/confirmation/validity and verify the result in both messengers. Confirmation can be recorded alongside the source.
+**Цель:** быстро возвращать подходящий готовый ответ без подмены соседним по смыслу (FR-2, UC-2, NFR-2/NFR-4).
 
-**Decision**: Store immutable confirmed source revisions in PostgreSQL, prepare the index before activating a publication and make the active version explicit to bot/API. Section 4.4 specifies editorial states, process refresh and failure recovery. This gives staff a traceable correction/rollback path and keeps unfinished content out of answers; the full workflow is Release 2.
+Сохраняются раскрытие сокращений и смысловой FAQ до поиска/генерации.
+При совпадении генерация пропускается, эмбеддинги могут понадобиться.
+Порог сходства проверяется на примерах. Планируемые проверки актуальности
+исключают просроченные и неподтверждённые процедурные записи из FAQ и поиска;
+правила ответа действуют на всех путях. Низкое сходство, ошибка сопоставления
+и недоступность зависимости должны давать различимые результаты.
 
-### 2.4 Efficient Knowledge Retrieval (FAQ vs. RAG)
+### 2.5 Пополнение знаний
 
-**Goal**: Return suitable curated answers quickly and reduce cost without substituting a neighbouring answer (SRS FR-2, UC-2, NFR-2/NFR-4).
+**Цель:** добавлять документы и процедуры с сохранением подтверждённой работы (FR-4/FR-6, UC-4/UC-6).
 
-**Decision**: Preserve abbreviation expansion and semantic FAQ matching before RAG/generation. FAQ hits skip generation but may require embeddings. A similarity threshold does not guarantee 100% accuracy. Target eligibility checks exclude expired/unapproved procedural records from FAQ and retrieval, and policy checks apply across paths. Matching failures, low similarity and dependency outages have distinct outcomes.
+Извлечение готовит материал для проверки. Релиз 1 использует контролируемое
+обновление подтверждённых источников; релиз 2 — отдельные поколения индекса
+из согласованного состава. Индексатор PR #340 сохраняет прежнюю ссылку при
+ошибке добавления/ожидания и обрабатывает общие фрагменты. Граница публикации
+и устойчивое восстановление требуют реализации по разделу 4.4.
 
-### 2.5 Systematic Knowledge Base Expansion
+### 2.6 Журналы и контроль качества
 
-**Goal**: Add public documents and procedural knowledge without losing confirmed work (SRS FR-4/FR-6, UC-4/UC-6).
+Сохраняются журналы вопросов/сообщений. Нужно добавить связь с версиями
+содержимого/правил, историей публикаций и конфигурацией прогона. Учитываются
+задержки, ошибки и весь расход моделей; исходные трассы доступны по правам,
+персональные данные минимизируются. Релиз 1 — ответственный с доступом к
+разбору и ручному восстановлению; релиз 2 — два получателя алертов и учения (FR-7, UC-7, NFR-5/NFR-6).
 
-**Decision**: Extraction creates a candidate for review. Release 1 uses confirmed sources and controlled updates; Release 2 builds isolated index generations from an approved manifest. The implemented indexer from PR #340 preserves old document references on add/readiness failure and safely handles shared chunks. Section 4.4 defines the publication boundary and durable recovery still to implement.
+### 2.7 Темы вопросов и аналитика
 
-### 2.6 Transparency and Quality Control (Audit Logs)
+В релизе 1 используются классификация тем, статистика и разбор отзывов/вопросов
+без ответа. В релизе 2 — отдельная очередь редактора и оценка одним нажатием.
+До запуска задаются недельные показатели пользователей, реальных вопросов,
+доли без ответа и доли отзывов. Подтверждённые обезличенные случаи пополняют
+знания и эталонный набор. Приёмка требует использования и правок сотрудников (FR-1/FR-7, UC-1/UC-7).
 
-**Decision**: Keep request/message logs and add target linkage to serving content/policy revisions, publication history and evaluation configuration. Measure latency, failures and full model usage without treating partial counts as billing totals. Minimise personal data and protect raw traces. Release 1 needs a responsible operator with basic inspection and manual recovery access; Release 2 adds two alert recipients and recovery exercises (SRS FR-7, UC-7, NFR-5/NFR-6).
+### 2.8 Регрессии и сопоставление результатов
 
-### 2.7 Automated Question Categorization and Analytics
+Набор и базовый результат версионируются; прогон связан с версиями кода,
+содержимого и моделей. Подтверждённые правила входят в обязательные ассерты;
+дополнительно проверяются факты, маршруты, срок действия и ошибки. Сохраняются
+результаты каждого случая и режим прогона. При просмотре frontend 24.10.2026
+были найдены несовпадающие поля отчёта и подставленные положительные показатели.
+Перед приёмкой нужно сверить актуальную панель с реальными результатами.
 
-**Decision**: Reuse topic classification/statistics and inspect feedback/unanswered questions in Release 1. Release 2 adds the dedicated editor queue and one-action feedback. Define weekly unique users, real-question count, unanswered rate and feedback rate before launch. Anonymised, confirmed real questions expand content and the dataset. Acceptance requires actual usage and staff corrections (SRS FR-1/FR-7, UC-1/UC-7).
+Связи: UC-1/UC-2 — вопросы и FAQ; UC-4/UC-5/UC-6 — публикация, актуальность
+и восстановление; UC-9/UC-10 — доступ; UC-7/UC-8 — отзывы и качество;
+UC-3 — списки релиза 3. Полное согласование/история/откат и автоматические
+проверки содержимого относятся к релизу 2. Изолированная CI уже существует.
 
-### 2.8 Regression Testing and Quality Benchmarking
+## 3. Устройство системы
 
-**Decision**: Version reference scenarios/baselines and associate runs with application/content/model configuration. Only confirmed answer-policy rules become mandatory policy assertions; factual checks, unsafe-routing cases, expiry and failure behaviour still need coverage. Retain actual per-case outcomes and distinguish offline integration from live quality. The frontend review from 2026-10-24 found incompatible report fields and fixed fallback metrics. Validate the active frontend revision against actual report data before using it as release evidence.
+Бот, API и планировщик работают отдельными процессами с PostgreSQL, Redis
+и LightRAG. Панель Nuxt разворачивается отдельно. Общие хранилища и учётные
+данные требуют явных правил согласованности и доступа между процессами.
 
-Trace checks to SRS: UC-1/UC-2 cover answers, onboarding and policy; UC-4/UC-5/UC-6 cover publication, expiry and rollback; UC-9/UC-10 cover access; UC-7/UC-8 cover feedback/evaluation; UC-3 belongs to Release 3. Release 1 checks basic staff corrections, confirmed answers and quality reports. Full content approval/history/rollback and automated content/model gates belong to Release 2, together with comparison and the conditional widget; ranking belongs to Release 3. Offline CI already exists; automatic production promotion is Release 2 work.
+### 3.1 Модули
 
-## 3. Solution description
+**Бот (`bot/`).** Адаптеры Telegram (`bot/telegram_bot.py`, aiogram) и MAX
+(`bot/max_bot.py`, maxapi) передают команды/вопросы в `bot/core.py`, форматируют
+и доставляют ответы. Команды: `/start`, `/track`, `/untrack`, `/reset`, `/feedback`.
+В релизе 1 показываются выпущенные возможности; трекинг принимается в релизе 3.
+Согласованный виджет релиза 2 использует ту же обработку через отдельную
+публичную границу API без токенов сотрудников.
 
-The current system has separate bot, API and scheduler processes, shared PostgreSQL/Redis and LightRAG storage, and a Nuxt administration application. Release 2 adds a versioned content/policy workflow and, if agreed with the website owners, an nsu.ru widget. Process separation alone does not establish security isolation or transactional consistency across stores.
+**FAQ (`faq/`).** Готовые ответы проверяются до поиска и генерации.
+Изменения сейчас обновляют локальный объект API. Протокол раздела 4.4.2 должен
+обновлять все процессы и исключать просроченные/неподтверждённые записи.
 
-### 3.1 Modules and subsystems
+**Сокращения (`abbrev/`).** Раскрываются до FAQ/поиска и помогают определить
+предмет вопроса. API обновляет локальный объект; бот и API загружают отдельные
+SQL-снимки при старте. Межпроцессное обновление — раздел 4.4.2.
 
-**Bot Module** (`bot/`).
-Telegram (`bot/telegram_bot.py`, aiogram) and MAX (`bot/max_bot.py`, maxapi) delegate commands/questions to `bot/core.py`; adapters handle delivery/formatting. Commands include `/start`, `/track`, `/untrack`, `/reset` and `/feedback`. Release 1 onboarding exposes released capabilities; tracking is enabled for Release 3. If agreed for Release 2, widget requests reuse product orchestration through a dedicated API boundary without staff JWT credentials.
+**Классификация.** Модель назначает тематику входным сообщениям для аналитики.
+Подтверждение фактов и маршрутов выполняется отдельной проверкой.
 
-**FAQ Module** (`faq/`).
-Current matching returns curated answers before retrieval/generation. FAQ changes currently reload only the API process handling the mutation. The selected revision check in section 4.4.2 refreshes every serving process and excludes expired/unconfirmed procedural content.
+**Модели (`llm/`).** Провайдеры и профили `CHAT`, `GRAPH`, `PARSER`, `VISION`,
+`INTENT`, `TITLE`, `EMBEDDING` отделены от продуктовой обработки в
+`pipeline/llm_client.py`. Версии промптов — `pipeline/prompts.py`, инструменты —
+`pipeline/tools/`. SQL-инструмент баллов служит основой будущего сравнения.
+Реестр правил должен позволять сопровождение без ручной правки промптов разработчиком.
 
-**Abbreviation Expander Module** (`abbrev/`).
-Current expansion precedes FAQ/retrieval and supports domain matching. API mutations reload the local expander; bot/API startup loads separate SQL snapshots. Cross-process revision checks follow section 4.4.2.
+**Поиск (`rag/`).** `rag/retriever.py` обращается к LightRAG; `rag/crag.py`
+фильтрует/оценивает сведения по факультетам и может повторить переформулированный
+запрос. Загрузка — `rag/loader.py`, замена документа —
+`api/services/document_indexer.py`. Пустой результат и ошибка поиска различаются.
 
-**Classification Module**.
-Current model-assisted classification assigns topics to input logs. A topic classification does not confirm an answer or contact route.
+**Граф LightRAG.** `rag/graph_memory.py` хранит граф и векторы в файлах.
+`LIGHTRAG_STORAGE=postgres` переносит KV/статусы документов в SQL, граф/векторы
+остаются файловыми. Блокировки процесса, подписи файлов и маркер очистки кэша
+помогают обновлению, но согласованная публикация требует раздела 4.4.
+До проверки перестроения нужны SQL- и файловые копии.
 
-**LLM Module** (`llm/`).
-Provider implementations and profiles (`CHAT`, `GRAPH`, `PARSER`, `VISION`, `INTENT`, `TITLE`, `EMBEDDING`) are separate from product logic. **Product orchestration** is in `pipeline/llm_client.py`, versioned prompts in `pipeline/prompts.py`, and tools in `pipeline/tools/`. The existing SQL admission-score tool is a foundation for Release 2, not the complete comparison/clarification experience. Target policy records resolve to a known serving version; maintaining response rules must not require ad hoc developer prompt edits.
+**Парсеры (`parser/`).** Страницы НГУ, конкурсные списки, исторические баллы,
+PDF с обработкой изображений. Результат извлечения проходит проверку.
+Парсер списков нужен к релизу 3, прочие развиваются по выбранным темам.
 
-**RAG Module** (`rag/`).
-`rag/retriever.py` wraps LightRAG with optional Corrective RAG in `rag/crag.py`. CRAG uses faculty/programme reference data, filters/grades evidence and can retry a reformulated query. `rag/loader.py` handles ingestion; `api/services/document_indexer.py` coordinates version replacement for uploads/updates. Retrieval failure differs from an empty result. There is no active parallel ChromaDB retrieval path; leftover dependencies are not architecture.
+**Планировщик (`scheduler/`).** Позиции и записи `notification_outbox`
+сохраняются одной SQL-транзакцией. Доставка и отметка результата идут позже;
+повторы после сбоя могут дублировать уведомление. Релиз 3 проверяет сбои
+получения, конкуренцию, повтор, отписку и время. Контроль актуальности
+содержимого должен работать независимо от сезонного планировщика.
 
-**Knowledge Graph Module (LightRAG)**.
-`rag/graph_memory.py` manages graph and built-in vector storage. Default storage is file-backed; optional `LIGHTRAG_STORAGE=postgres` moves KV/document-status data to PostgreSQL, while graph/vectors remain files. The chosen source-revision store is authoritative; section 4.4 specifies generation rebuilding and visibility. Current code has process-local locks and file-signature/cache-marker refresh, which do not establish cross-process publication isolation. Keep SQL and file backups until rebuilding is verified.
+**Авторизация (`api/auth/`).** JWT/bcrypt, роли `superadmin`, `admin`, `viewer`,
+приглашения и отдельная CLI-настройка первого аккаунта. Прав редактора пока
+нет в перечислении ролей. Подтверждение владельцем процедуры и право API
+публиковать проверяются отдельно.
 
-**Parser Module** (`parser/`).
-Sources include NSU pages, rankings, historical passing scores and PDF/vision extraction. Target parser output is a reviewable proposal. Ranking parsing is required for Release 3; other parsers develop according to selected topics rather than blocking all Release 1 work.
+**Аналитика (`api/routes/{message_log,stats,system_logs,topic}.py`).** Журналы,
+темы, популярные вопросы и статистика уже поддерживают просмотр. Очереди
+редактора, полный учёт, оценка одним нажатием и критические алерты — расширения.
 
-**Scheduler Module** (`scheduler/`).
-Current ranking updates persist changed positions and notification-outbox rows in one SQL transaction. Delivery and sent/failed updates occur later; retries do not prove exactly-once delivery. Release 3 needs fetch-failure, retry, concurrency, unsubscribe and latency checks. Target content-expiry enforcement must operate without enabling the seasonal ranking scheduler.
+**Хранилища (`db/`).** PostgreSQL/SQLAlchemy/Alembic: пользователи, списки,
+подписки, outbox, сообщения/журналы, отзывы, FAQ/сокращения, факультеты/программы,
+исторические баллы, темы, настройки, аккаунты и приглашения. Redis хранит историю,
+временные флаги и статус оценки. LightRAG — граф, векторы, исходные KV/статусы
+с возможностью переноса части KV/статусов в PostgreSQL.
 
-**Authentication Module** (`api/auth/`).
-Current JWT/bcrypt authentication supports `superadmin`, `admin`, `viewer`, invitations and initial-account bootstrap. Content-only editing is a target permission boundary, not a current enum value. Procedure-owner confirmation and API permission to publish are separate requirements; see section 7.
+В релизе 1 у процедур/маршрутов/правил сохраняются источники, подтверждение
+и актуальность. Релиз 2 добавляет неизменяемые версии и состояние публикации;
+миграции и точные API-схемы требуют реализации. Удаление и перестроение
+должны учитывать все производные данные и исключать возврат удалённых записей.
 
-**Analytics & Logging Module** (`api/routes/{message_log,stats,system_logs,topic}.py`).
-Current logs, topics, popular-question clustering and statistics support inspection. Target editor queues, complete accounting, one-action feedback and critical alerts extend this into an operational quality loop. Existing logs alone do not establish these capabilities.
+**Панель (`abitur-web`).** Управляет содержимым, справочниками, сообщениями,
+отзывами, статистикой, настройками и проверками. `/rating` — синтетический
+источник списков для тестов. Панель релиза 1 защищена; релиз 2 расширяет
+процесс содержимого и при согласовании добавляет виджет. API, сгенерированные
+и локальные типы клиента обновляются согласованно.
 
-**Database Module** (`db/`).
-Current storage comprises:
+**Оценка (`evals/`).** Вызывается продуктовый `ask_local_llm` с FAQ,
+сокращениями и инструментами. Есть YAML v1, ассерты, судья, базовый результат
+и изолированная CI. API запускает живую оценку с настроенными сервисами.
+На `c608c31` в основном YAML 10 технических случаев без подтверждения;
+реальный набор и его состояние описаны в [плане набора](Эталонный-набор).
 
-- PostgreSQL (SQLAlchemy/Alembic): users, rankings/subscriptions, notification outbox, messages/logs, feedback, FAQ/abbreviations, faculties/programmes, historical scores, topics, settings, staff accounts and invitations.
-- Redis: conversation history, dialog/transient flags and evaluation status.
-- LightRAG files: graph, vectors and default KV/document status, with optional PostgreSQL KV/status.
+#### 3.1.1 Компоненты
 
-Release 1 retains source/confirmation/validity information for procedures, routes and policies. Release 2 adds immutable revision/approval records and publication/index state. Exact migrations/API schemas are implementation work. Retention/deletion must cover operational and derived data; rebuilding indexes must not reintroduce deleted or ineligible records.
-
-**Web GUI Module** (`abitur-web` repository).
-Current Nuxt pages serve administration of content, references, conversations, feedback, statistics, settings and evaluations. `/rating` provides synthetic ranking support, not applicant chat. Release 1 retains the authenticated staff panel. Release 2 adds extended content-workflow screens and may add a widget on nsu.ru after website-owner agreement. The widget would expose applicant operations through a separate boundary. Backend contracts and frontend generated/local types must evolve together.
-
-**Testing / Evaluation Module** (`evals/`).
-Current evaluation invokes product `ask_local_llm`, including FAQ/abbreviation/tool paths. YAML v1, assertions, optional judge, baseline and offline CI exist. API-triggered evaluation is live and uses configured services; offline fixtures run in a separate process. Eight current cases lack owner confirmation. Target evidence requires confirmed coverage, correct UI reporting and checks for content/model changes as well as code.
-
-#### 3.1.1 Component diagram
-
-The diagram shows the selected publication design. The publication worker, version registry and revision-aware caches are additions; the messenger adapters, answer pipeline, staff API and stores already exist.
+Схема включает выбранные дополнения: обработчик публикаций, реестр версий
+и кэши с проверкой версии. Адаптеры, обработка ответа, API и хранилища уже есть.
 
 ```mermaid
 flowchart TB
-    Applicants["Applicants: Telegram / MAX"] --> Bot["Messenger adapters and BotCore"]
-    Bot --> Answers["Answer pipeline"]
-    Staff["University staff"] --> Panel["Nuxt staff panel"]
-    Panel --> API["FastAPI: authentication and content"]
-    API --> SQL[("PostgreSQL: content, confirmations and published revision")]
-    API -. "publication job: Release 2" .-> Worker["Publication worker"]
+    Applicants["Абитуриенты: Telegram / MAX"] --> Bot["Адаптеры мессенджеров и BotCore"]
+    Bot --> Answers["Обработка ответа"]
+    Staff["Сотрудники университета"] --> Panel["Панель Nuxt"]
+    Panel --> API["FastAPI: доступ и содержимое"]
+    API --> SQL[("PostgreSQL: содержимое, подтверждения, версия публикации")]
+    API -. "Задание публикации: релиз 2" .-> Worker["Обработчик публикаций"]
     Worker --> SQL
-    Worker --> Snapshots[("LightRAG workspaces: serving and staging")]
+    Worker --> Snapshots[("LightRAG: действующие и подготовленные области")]
     Worker --> Models
-    Answers --> Cache["Local FAQ, abbreviations and policy snapshot"]
-    Cache -. "revision check: design" .-> SQL
-    Answers --> Retrieval["Retrieval and CRAG"]
+    Answers --> Cache["Локальный снимок FAQ, сокращений и правил"]
+    Cache -. "Проверка версии: проект" .-> SQL
+    Answers --> Retrieval["Поиск и CRAG"]
     Retrieval --> Snapshots
-    Answers --> Models["Model and embedding providers"]
-    Answers --> Tools["Structured-data tools"]
+    Answers --> Models["Провайдеры моделей и эмбеддингов"]
+    Answers --> Tools["Инструменты данных"]
     Tools --> SQL
-    Answers --> Redis[("Redis: conversation context")]
+    Answers --> Redis[("Redis: контекст диалога")]
     Answers --> SQL
 ```
 
-### 3.2 Deployment
+### 3.2 Развёртывание
 
-Backend Compose defines `bot`, `api`, `scheduler`, `postgres`, `redis`; Nuxt is separate. These are three application processes plus two data services. Bot bootstrap performs schema/migration/seed work; deployment must control ordering instead of assuming safe independent initialisation by every process.
+Compose backend содержит `bot`, `api`, `scheduler`, `postgres`, `redis`;
+Nuxt устанавливается отдельно. Старт бота выполняет инициализацию, миграции
+и заполнение данных, поэтому порядок запуска контролируется.
 
-**Target release topology**:
+**Схема по релизам:**
 
-- Telegram/MAX use outbound polling, with one polling owner per bot token.
-- Nuxt serves the staff UI through protected HTTPS administrative routes in Release 1. An nsu.ru widget and its approved HTTPS route are conditional Release 2 work.
-- FastAPI retains staff endpoints. A narrowly scoped widget interface reusing the answer pipeline is conditional Release 2 work.
-- PostgreSQL/Redis remain internal. Bot/API share LightRAG storage as required; additional replicas need demonstrated cache/storage coordination.
-- Release 1 uses documented manual deployment/recovery and smoke/quality checks. Release 2 adds outbound retrieval of deployment jobs/artifacts, automatic promotion after checks, a separate test environment and one-command rollback.
-- Scheduler/ranking activation is required for Release 3; Release 1 content maintenance, expiry and messenger answers operate independently.
-- Release 2 adds a publication worker consuming durable SQL jobs, with one fenced writer per knowledge base and versioned workspaces on the shared volume. It runs independently of the seasonal ranking scheduler.
+- Telegram/MAX — исходящий polling, один владелец на токен.
+- Nuxt/API — защищённый HTTPS-доступ сотрудников в релизе 1.
+- Узкий API виджета с общей обработкой ответа — по согласованию в релизе 2.
+- PostgreSQL/Redis внутри сети; bot/API используют общий LightRAG-том. Реплики требуют проверки кэшей и записи.
+- Релиз 1 — ручные выкладка/восстановление и проверка каналов/качества. Релиз 2 — автоматическая доставка/приёмка, отдельный тестовый контур и откат одной командой.
+- Планировщик списков нужен в релизе 3; актуальность содержимого обслуживается независимо.
+- Обработчик публикаций релиза 2 использует устойчивые SQL-задания, аренду записи с защитным токеном и версии рабочих областей.
 
-**Current limitations**: Compose publishes `8000:8000` on host interfaces. Protected administrative HTTPS and basic recovery need launch verification; widget topology and automatic production delivery belong to Release 2. PostgreSQL/Redis have no host-published ports. The reviewed backend workflow performs PR checks, including offline evals; it is not a production deployment pipeline. Actual deployment health, network approvals, restore and alert ownership remain launch checks.
+**Состояние исходников:** API публикует `8000:8000`; порты SQL/Redis на хост
+не опубликованы. GHCR-workflow собирает образ при push в main. Автоматическую
+выкладку на сервер, сетевой доступ, HTTPS, состояние сервиса, восстановление
+и ответственность нужно проверять по конкретному развёртыванию.
 
-#### 3.2.1 Deployment diagram
+#### 3.2.1 Схема развёртывания
 
-This is the selected deployment layout. Existing Compose defines bot/API/scheduler, PostgreSQL and Redis and shares the data directory between bot and API. Protected HTTPS and the Release 2 publication worker are deployment work; actual server exposure has not been checked.
+Bot/API/планировщик и хранилища уже определены в Compose. HTTPS-прокси
+и обработчик публикаций на схеме показывают требования к развёртыванию;
+проверка самого сервера в эту документационную работу не входит.
 
 ```mermaid
 flowchart TB
-    Messengers["Telegram / MAX APIs"] <--> Bot
-    Staff["Staff browser"] --> HTTPS["HTTPS proxy: deployment requirement"]
-    HTTPS --> UI["Nuxt staff panel"]
+    Messengers["API Telegram / MAX"] <--> Bot
+    Staff["Браузер сотрудника"] --> HTTPS["HTTPS-прокси: требование"]
+    HTTPS --> UI["Панель Nuxt"]
     HTTPS --> API
-    subgraph Server["University server: application and storage boundary"]
+    subgraph Server["Сервер университета: приложение и хранилища"]
         HTTPS
         UI
-        subgraph App["Application processes"]
-            Bot["bot: one polling owner per token"]
+        subgraph App["Процессы приложения"]
+            Bot["bot: один polling-процесс на токен"]
             API["api: FastAPI"]
-            Scheduler["scheduler: rankings, Release 3"]
-            Worker["publication worker: Release 2"]
+            Scheduler["scheduler: списки, релиз 3"]
+            Worker["Публикации: релиз 2"]
         end
-        SQL[("PostgreSQL: internal network")]
-        Redis[("Redis: internal network")]
-        Volume[("Shared LightRAG volume: versioned workspaces")]
+        SQL[("PostgreSQL: внутренняя сеть")]
+        Redis[("Redis: внутренняя сеть")]
+        Volume[("Общий том LightRAG: версии рабочих областей")]
         Bot --> SQL
         API --> SQL
         Scheduler --> SQL
@@ -237,256 +321,354 @@ flowchart TB
         API --> Volume
         Worker --> Volume
     end
-    Bot --> Providers["External model / embedding providers"]
+    Bot --> Providers["Внешние модели и эмбеддинги"]
     API --> Providers
     Worker --> Providers
 ```
 
-## 4. Key architectural elements
+## 4. Основные архитектурные решения
 
-### 4.1 Retrieval-Augmented Generation pipeline
+### 4.1 Путь вопроса до ответа
 
-1. A channel adapter validates input and resolves conversation identity; target identity includes channel/user/session boundaries.
-2. `pipeline.llm_client.ask_local_llm` expands abbreviations and checks FAQ first.
-3. On a suitable eligible FAQ hit, return the curated answer without answer generation.
-4. Otherwise retrieve with LightRAG and optional CRAG evidence filtering/grading. History is auxiliary and the current question is added explicitly.
-5. Generate with the selected provider and tools; historical scores come from SQL. Target Release 2 comparison clarifies missing context and computes historical differences without predicting admission.
-6. Target record/policy checks enforce valid procedural evidence and applicable confirmed rules. If evidence is absent, offer only a current confirmed route, or state that both answer and route are unknown.
-7. Format/deliver the result and record trace, feedback context and usage. Target traces identify serving content/policy versions.
+1. Адаптер проверяет ввод и определяет канал/пользователя/сессию.
+2. `pipeline.llm_client.ask_local_llm` раскрывает сокращения и проверяет FAQ.
+3. Подходящий действующий FAQ возвращается без генерации.
+4. Иначе — LightRAG и при настройке CRAG. История дополняет текущий вопрос,
+   который передаётся явно.
+5. Провайдер формирует ответ и вызывает инструменты; баллы читаются из SQL.
+   Релиз 2 уточняет контекст и сравнивает исторические значения.
+6. Запланированные проверки записей/правил применяют актуальность процедур.
+   При пробеле выдаётся проверенный маршрут либо объясняется, что неизвестны
+   и ответ, и адресат.
+7. Ответ форматируется, доставляется и записывается с контекстом обратной связи
+   и расходами; в планируемой трассе указаны версии содержимого/правил.
 
-**Current versus target failure handling**: pipeline history reads/writes catch Redis failures, so the older Risk-table statement that every answer necessarily fails without Redis no longer describes this layer accurately. Bot commands/session resolution, API status and other dependencies need separate failure checks. Retrieval outage has a distinct code path, but checking tool invocation alone does not prove a successfully grounded tool answer. Complete graceful degradation, confirmation/expiry enforcement and safe FAQ-only operation require release validation.
+**Отказы:** чтение/запись истории перехватывают ошибки Redis. Остальные команды,
+разрешение сессии и статусы API проверяются отдельно. Ошибка поиска имеет свой
+путь обработки; успешность ответа по инструменту проверяется по фактам.
+Полное ограниченное функционирование, актуальность/подтверждение и режим только
+FAQ требуют приёмки на выбранной конфигурации.
 
-#### 4.1.1 Question-to-answer diagram
+#### 4.1.1 Схема вопроса и ответа
 
-The existing abbreviation → FAQ → retrieval/CRAG → generation/tools path is retained. Version checks and pinned publication snapshots below specify the selected serving protocol; they are not yet implemented in the reviewed pipeline.
+Путь сокращения → FAQ → поиск/CRAG → генерация/инструменты сохраняется.
+Проверка версии и закрепление снимка ниже — выбранный протокол будущей реализации.
 
 ```mermaid
 sequenceDiagram
-    actor User as Applicant
-    participant Bot as Messenger / pipeline
-    participant SQL as PostgreSQL registry
-    participant Cache as Local content snapshot
-    participant History as Redis context
+    actor User as Абитуриент
+    participant Bot as Мессенджер / обработка
+    participant SQL as Реестр PostgreSQL
+    participant Cache as Локальный снимок
+    participant History as Контекст Redis
     participant RAG as LightRAG / CRAG
-    participant LLM as Model provider
-    participant Tools as Data tools
-    User->>Bot: Question
-    Bot->>Bot: Validate input and request limits
-    Bot->>SQL: Read published revision and validity
-    alt Registry unavailable or snapshot revoked
-        Bot-->>User: Explain temporary limitation
-    else Eligible published revision
-        Bot->>Cache: Reuse or load the matching revision
-        Bot->>History: Read optional conversation context
-        History-->>Bot: Context or unavailable
-        Bot->>Cache: Expand abbreviations and match eligible FAQ
-        alt Suitable FAQ hit
-            Cache-->>Bot: Confirmed answer
-        else Retrieval or structured facts needed
-            Bot->>RAG: Query the pinned serving workspace
-            RAG-->>Bot: Evidence, no match or retrieval failure
-            Bot->>LLM: Question, evidence or tools-only mode, policy
-            opt Model requests an allowed tool
-                LLM-->>Bot: Tool call and arguments
-                Bot->>Tools: Validated query
-                Tools->>SQL: Read domain data
-                SQL-->>Tools: Facts or missing data
-                Tools-->>Bot: Tool result
-                Bot->>LLM: Tool result
+    participant LLM as Провайдер модели
+    participant Tools as Инструменты данных
+    User->>Bot: Вопрос
+    Bot->>Bot: Проверка ввода и лимитов
+    Bot->>SQL: Текущая версия и актуальность
+    alt Реестр недоступен или снимок отозван
+        Bot-->>User: Объяснение временного ограничения
+    else Действующая опубликованная версия
+        Bot->>Cache: Загрузить или использовать нужную версию
+        Bot->>History: Прочитать доступный контекст
+        History-->>Bot: Контекст или недоступность
+        Bot->>Cache: Раскрыть сокращения и проверить FAQ
+        alt Подходящий FAQ
+            Cache-->>Bot: Подтверждённый ответ
+        else Нужны поиск или структурированные факты
+            Bot->>RAG: Запрос закреплённой рабочей области
+            RAG-->>Bot: Сведения, отсутствие совпадения или ошибка
+            Bot->>LLM: Вопрос, сведения или режим инструментов, правила
+            opt Модель вызывает разрешённый инструмент
+                LLM-->>Bot: Инструмент и аргументы
+                Bot->>Tools: Проверенный запрос
+                Tools->>SQL: Прочитать данные
+                SQL-->>Tools: Факты или отсутствие данных
+                Tools-->>Bot: Результат инструмента
+                Bot->>LLM: Результат инструмента
             end
-            LLM-->>Bot: Answer or provider failure
-            Bot->>Bot: Check grounding or use an honest limitation and eligible route
+            LLM-->>Bot: Ответ или ошибка провайдера
+            Bot->>Bot: Проверить основания или объяснить ограничение и маршрут
         end
-        Bot->>SQL: Recheck expiry and withdrawals before delivery
-        Bot->>Bot: Discard an ineligible answer or apply safe fallback
-        Bot-->>User: Formatted answer or limitation
-        opt History storage is available
-            Bot->>History: Store conversation context
+        Bot->>SQL: Перепроверить срок и отзыв записей перед доставкой
+        Bot->>Bot: Отбросить недействующий ответ или выбрать безопасный запасной путь
+        Bot-->>User: Ответ или ограничение
+        opt История доступна
+            Bot->>History: Сохранить контекст
         end
     end
 ```
 
-### 4.2 Admission ranking parsing and tracking
+### 4.2 Конкурсные списки и уведомления
 
-Subscription → source fetch/parse → comparison with the last successful snapshot → SQL commit for positions/outbox → messenger delivery → sent/failed update. Failed fetches must not replace valid snapshots with empty lists. Durable retry exists, but send-then-mark crashes and concurrent workers may duplicate delivery; exactly-once semantics are not claimed.
+Подписка → получение/разбор → сравнение с последним успешным снимком →
+SQL-транзакция позиций/outbox → доставка → отметка результата. Ошибка получения
+сохраняет действующие данные. Сбой после отправки до отметки и конкурентные
+обработчики могут дублировать доставку; требуется проверка повторов.
 
-Release 3 measures the whole source-update-to-notification interval, including polling and retries. The synthetic Nuxt endpoint is a test source, not an authoritative admission feed. Supplying an applicant ID requests tracking but does not verify ownership of that identity.
+Релиз 3 измеряет весь час от обновления источника, включая polling и повторы.
+Синтетический endpoint Nuxt служит тестам. Указание ID запрашивает отслеживание;
+принадлежность ID при необходимости подтверждается отдельно.
 
-### 4.3 Automated answer relevance testing
+### 4.3 Оценка ответов
 
-The evaluator selects static YAML scenarios, runs the product pipeline with bounded concurrency/timeouts, applies assertions and optionally calls a judge. Reports retain `total`, `passed_perfectly`, `rag_results`, `faq_results` and add `results`, `mode`, `pass_rate`, `skipped_ids`. Baseline/threshold violations fail the CLI gate. Offline CI substitutes external dependencies; live evaluation uses models/stores and can persist logs/history.
+Оценщик читает статический YAML, запускает полный путь с ограниченными
+параллелизмом и ожиданием, выполняет ассерты и при настройке вызывает судью.
+В отчёте сохранены `total`, `passed_perfectly`, `rag_results`, `faq_results`,
+добавлены `results`, `mode`, `pass_rate`, `skipped_ids`. Нарушение базового
+результата/порога даёт неуспешный код CLI. Изолированная CI заменяет внешние
+зависимости; живой прогон использует модели/хранилища и может писать историю/журналы.
 
-Quality checks link anonymised real questions, actual review metadata/confirmation level and policy status to the release dataset (SRS FR-8/NFR-3). The draft gate is 50 reviewed cases and at least 90% passing, with a separate critical-safety gate. Controlled live runs assess answer quality and NFR-4's draft maximum of 3 provider calls per question; offline results remain separate. Record dataset/model/application/content revisions and compare compatible configurations.
+FR-8/NFR-3 требуют версии реальных вопросов, подтверждения и статусы правил.
+Черновые цели — 50 проверенных случаев, 90% успеха и отдельная проверка критических
+нарушений. Живой прогон проверяет качество и лимит 3 вызова NFR-4; фиксируются
+версии набора, моделей, приложения и содержимого. Историю прогонов, безопасный
+конкурентный запуск и актуальную панель нужно проверить перед приёмкой.
 
-The historical frontend check found `/testing` fields and positive fallbacks inconsistent with the evaluator report. Check the active frontend revision before acceptance and display measured report values. Durable run history and safe concurrent-start control need separate validation.
+### 4.4 Публикация базы знаний
 
-### 4.4 Knowledge base administration via Web GUI
+**Решение:** исходный текст, происхождение, подтверждение, срок и метаданные
+публикации хранятся в PostgreSQL; рабочие области LightRAG перестраиваются
+из этих данных. Канонические версии и реестр требуют новых схем и сервисов.
+Релиз 1 — подтверждённая правка администратором и доставка в оба бота.
+Релиз 2 — полный цикл, неизменяемая история, изолированные поколения и восстановление.
 
-The selected lifecycle separates editorial approval, index construction and the version served to applicants. The decision is to store authoritative source text, provenance, confirmation, validity and publication metadata in PostgreSQL, with LightRAG workspaces as rebuildable search derivatives. Persisting canonical source revisions and the publication registry requires new schema and service work.
+#### 4.4.1 Состояния и ответственность
 
-Release 1 keeps administrator-operated confirmed corrections and basic propagation to both messengers. Release 2 adds the full lifecycle, immutable source history, isolated index generations and automatic recovery described below.
+В релизе 2 каждая правка создаёт неизменяемую версию. Пока готовится замена,
+пользователи получают последнюю опубликованную версию с действующим подтверждением.
 
-#### 4.4.1 Content states and responsibility
+| Состояние | Кто и когда меняет | Видимость |
+|---|---|---|
+| `draft` | Администратор/редактор записывает текст и происхождение | Скрыта от ответов |
+| `in_review` | Автор передаёт полную версию владельцу процедуры | Скрыта; исправление возвращает в черновик |
+| `approved` | Владелец подтверждает содержание/срок, администратор записывает подтверждение | Можно готовить публикацию |
+| `published` | Публикующий активирует проверенный индекс/снимок после проверки прав и срока | Доступна через текущую публикацию |
+| `superseded` | Активирована замена | Сохранена в истории |
+| `expired` | Истёк срок; проверка при ответе действует даже при задержке фонового обработчика | Исключена до нового подтверждения и публикации |
+| `withdrawn` | Администратор отзывает запись/подтверждение с причиной | Связанные снимки сразу исключаются |
 
-In the full Release 2 workflow each edit creates a new immutable revision; the last eligible published revision remains available while its replacement is prepared.
+Отклонение возвращает `in_review` в `draft` с причиной. Правка согласованной
+версии создаёт новый черновик; просрочка требует нового подтверждения.
+Откат публикует ещё действующую историческую версию через те же проверки,
+с новым номером публикации и рабочей областью. Область в очереди удаления
+повторно не активируется.
 
-| State | Who changes it and under what condition | Serving effect |
-| --- | --- | --- |
-| `draft` | Administrator, or content editor in Release 2, records text and provenance | Hidden from applicant answers |
-| `in_review` | Author submits a complete revision to the procedure owner | Hidden; correction returns it to draft |
-| `approved` | Procedure owner confirms substance and validity; authorised administrator records approval | Eligible for publication preparation |
-| `published` | Publisher activates a verified index/content snapshot after access and validity checks | Available through the active publication |
-| `superseded` | Successful replacement activates a newer revision | Retained as history; new requests use the replacement |
-| `expired` | Validity deadline passes; the serving check enforces it even if a worker is delayed | Excluded until a new confirmation and publication |
-| `withdrawn` | Authorised administrator revokes content or confirmation with a reason | Revocation blocks affected serving snapshots immediately |
+У индексации отдельные состояния: `queued`, `indexing`, `ready`, `failed`,
+а старые артефакты ожидают очистки. Её ошибка сохраняет последнюю действующую
+публикацию. Текущий `Document.status` отражает техническую проверку/индексацию;
+редакционные состояния из таблицы ещё нужно реализовать.
 
-The procedure owner supplies domain confirmation; the administrator performs the authorised application action. A rejection returns the submitted revision to `draft` with a reason. Editing an approved revision creates a new draft and requires renewed confirmation. Rechecking expired content creates a new confirmed revision. A rollback publishes a still-valid historical source revision through the same checks and creates a new publication number and fresh workspace; a workspace awaiting deletion is never reactivated.
+Рассматривались прямая перезапись и черновики в общей записи. Они теряют историю
+либо допускают попадание правки в ответы до согласования. Выбраны отдельные
+версии источника и явное действие публикации.
 
-Index jobs have separate states: `queued`, `indexing`, `ready`, `failed`; obsolete artifacts can additionally await cleanup. An index failure does not revoke the last valid published content or falsely label a draft as published. The current `Document.status` strings describe operational document checks/indexing; they do not implement these editorial states.
+#### 4.4.2 Обновление bot и API
 
-**Alternatives considered:** direct overwrite is simple but loses confirmation/history; in-place drafts can leak into serving. Separate source revisions and an explicit publication action preserve both auditability and the last working answer.
+PostgreSQL хранит номер публикации. Изменение содержимого/указателя и увеличение
+номера выполняются одной транзакцией. Перед ответом каждый процесс читает номер:
+совпадающий локальный снимок переиспользуется, новый загружается из согласованного
+SQL-состояния — FAQ, сокращения, справочники/правила и при необходимости граф.
+Сначала собирается новый объект, затем заменяется ссылка. Запрос закрепляет
+снимок до завершения и сохраняет его номер в трассе.
 
-#### 4.4.2 Propagation to bot and API
+Загрузчик должен различать пустые данные и ошибку БД: текущие низкоуровневые
+`get_all` могут вернуть пустой список после ошибки. В релизе 1 реестр может
+ссылаться на подтверждённые изменяемые SQL-строки и контролируемое обновление
+RAG. В релизе 2 — на неизменяемый манифест (точный состав источников) и область.
+Текущий CRUD FAQ/сокращений обновляет только объект своего API-процесса;
+подписи файлов и маркер очистки графа помогают перезагрузке, но не подтверждают
+единую публикацию всем процессам.
 
-**Decision:** PostgreSQL is the durable publication registry. Each published content change advances a monotonic revision in the same SQL transaction as the source/pointer update. Before answering, each bot/API process reads that revision and reuses only a matching local snapshot. A changed revision triggers a consistent SQL reload of FAQ, abbreviations, reference/policy data and a fresh graph handle as applicable. The loader must distinguish an empty dataset from a database failure; the current low-level `get_all` methods can return an empty list after an error. Load into a new object, then swap the local reference; each request pins one snapshot for its lifetime. Record the served revision with the answer trace.
+Рассмотрены локальная перезагрузка API, обязательный перезапуск и Redis Pub/Sub.
+Чтение устойчивого номера перед ответом защищает от потерянного уведомления.
+Pub/Sub можно добавить для ускорения. При старте процесс читает текущую SQL-версию
+и записывает подтверждение загрузки/время. Панель различает активацию в SQL
+и загрузку каждым зарегистрированным процессом; устаревший процесс сначала
+должен успешно обновиться.
 
-The initial Release 1 implementation can use this registry for confirmed mutable SQL rows and a controlled RAG-update gate. The Release 2 registry points to immutable content manifests and isolated graph workspaces. These are selected additions; current FAQ/abbreviation CRUD refreshes only its own API singleton, and bot/API preload separate objects at startup. Graph file-signature checks and the cache-clear marker already help graph refresh but do not acknowledge a published revision across every process.
+Если реестр недоступен или загрузка сорвалась, процесс сообщает о временном
+ограничении. При отказе Redis можно потерять необязательную историю, сохранив
+содержимое. История считается контекстом разговора; прежние ответы по отозванной
+версии исключаются из оснований. Перед доставкой повторно проверяются срок
+и отзыв, недействующий во время обработки ответ отбрасывается.
 
-Direct API-local reload, mandatory process restarts and Redis Pub/Sub alone were considered. Reading the durable revision before a request avoids a lost-notification gap and does not require Redis for content correctness. Pub/Sub may later be a wake-up optimisation. On restart a process loads the latest publication from SQL; its acknowledgment records the revision and last success. The panel distinguishes SQL activation from acknowledgment by each registered serving process. A stale or failed process must reload successfully before serving a new request.
+**Обновление RAG в релизе 1:** сериализовать запись по базе знаний, закрыть
+выдачу RAG и дождаться завершения её запросов во всех bot/API-процессах.
+Выполнить индексацию, согласовать последствия ошибки, перезагрузить процессы
+и проверить ответ перед открытием выдачи. Действующий FAQ может оставаться
+доступным. Межпроцессные ограничение выдачи, подтверждения и аренда записи
+требуют реализации; существующие локальные блокировки графа их не заменяют.
 
-If SQL cannot establish the current eligible revision or snapshot loading fails, explain temporary unavailability instead of claiming a cached revision is current. Redis failure can remove optional dialog history while the content registry remains available. Treat dialog history as conversational context; discard earlier assistant evidence tied to withdrawn/expired revisions. Recheck confirmation expiry and withdrawals before delivery; discard answers made ineligible during processing.
+#### 4.4.3 Согласованность PostgreSQL и LightRAG
 
-**Release 1 RAG update rule:** serialise writes for each knowledge base, close its RAG-serving gate and drain in-flight RAG requests across bot/API before modifying the shared workspace. Use the indexer, reconcile any failed mutation, reload both processes and check the changed answer before reopening. Eligible FAQ responses may remain available. The cross-process gate, acknowledgments and write lease require implementation; current process-local graph locks do not provide them. Until they exist, source inspection alone cannot establish safe concurrent content publication.
+**Реализованная основа:** [PR #340](https://github.com/nsu-abitur-bot/abitur-bot/pull/340)
+добавил общий `api/services/document_indexer.py` для загрузки/обновления:
 
-#### 4.4.3 PostgreSQL and LightRAG consistency
+1. Добавить содержимое с новым уникальным `rag_doc_id`.
+2. Дождаться статуса именно этого документа. Сейчас принимаются `processed`
+   и `preprocessed`; `failed` и таймаут запрещают переключение.
+3. Зафиксировать в SQL новый `Document.rag_doc_id`, хеш и статус.
+4. Удалить прежний документ через `delete_doc_safe`, сохранив общие фрагменты
+   и исправив ссылки оставшихся владельцев.
 
-**Implemented baseline:** [PR #340](https://github.com/nsu-abitur-bot/abitur-bot/pull/340) adds the shared `api/services/document_indexer.py` used by document uploads and updates:
+До SQL-переключения старые и новые данные сосуществуют в общей области.
+В просмотренном индексаторе нет распределённой транзакции, устойчивого журнала
+публикаций, межпроцессной аренды записи и условной активации версии.
 
-1. Add content under a new unique `rag_doc_id`.
-2. Wait for the status of that exact document. The current code accepts `processed` or `preprocessed`; `failed` and a readiness timeout prevent switching.
-3. Commit the new `Document.rag_doc_id`, hash and indexed status in PostgreSQL.
-4. Remove the old document using `delete_doc_safe`, preserving shared chunks and repairing their remaining ownership.
+**Решение релиза 2:** добавление → проверка → переключение → удаление
+для отдельного поколения базы. Действующая область неизменяема. Новая
+строится из полного согласованного манифеста; FAQ, справочники и правила
+получают тот же идентификатор публикации. Все графовые, векторные, KV- и
+статусные хранилища изолируются по области, включая SQL-режим LightRAG.
+Поиск получает выбранную область вместо общего `DEFAULT_GRAPH_ID`.
+Полное перестроение расходует место, время и вызовы моделей, зато исключает
+утечку неподтверждённых документов через общие сущности графа.
 
-This improves failure preservation but leaves publication boundaries to implement. Both candidate and old data can exist in the shared workspace before SQL switching; retrieval does not pin an editorially approved publication. There is no distributed transaction between SQL and files, durable publication-job ledger, cross-process writer lease or compare-and-swap of a source revision in the reviewed indexer.
+Устойчивое SQL-задание хранит манифест, ожидаемую текущую публикацию, ID области,
+попытки и этап ошибки. Один обработчик получает аренду записи с защитным
+fencing-токеном. Сборка идёт вне транзакции. Для готовности нужны `processed`,
+совпадение состава, поиск и проверки качества; `preprocessed` недостаточно.
+При правке только FAQ можно переиспользовать неизменную область с тем же полным
+составом графовых источников. Правка источника графа создаёт новую область.
 
-**Release 2 decision:** apply add → verify → switch → delete to an isolated knowledge-base generation. Keep the currently served workspace immutable. Build a separate workspace from the complete approved source manifest; reference data, FAQ and policy snapshots carry the same publication identifier. Namespace every graph/vector/KV/status store by that workspace, including optional PostgreSQL-backed LightRAG stores. Pass the resolved workspace through retrieval instead of relying on the current fixed `DEFAULT_GRAPH_ID`. Full generation rebuilds cost extra storage, indexing time and model calls, but prevent pending documents or merged graph entities from leaking into answers. Per-chunk filtering in a mutable shared graph cannot establish that isolation.
+Активация условно сравнивает ожидаемую публикацию и согласованные версии
+источников (compare-and-swap). Конфликт требует нового задания/манифеста.
+Указатель, состояния записей, номер реестра и задание очистки фиксируются вместе.
 
-A durable SQL publication job records the manifest, expected current publication, workspace ID, attempts and failure stage. One worker owns a fenced lease per knowledge base. Build and verify the new workspace outside the SQL transaction, requiring completed `processed` records, expected manifest membership and retrieval/quality checks. `preprocessed` alone is insufficient for the selected publication gate. FAQ-only changes may reuse a valid immutable workspace when its complete graph-source manifest is unchanged; a graph-source change builds a fresh workspace. Activate the immutable manifest/workspace with a SQL compare-and-swap against the expected publication and approved source versions; a conflicting edit requires a new manifest/job. Commit the new pointer, content states, registry revision and cleanup job together.
+Читатель закрепляет область на весь запрос. Перед удалением старой области
+нужно дождаться читателей или проверить их аренды, а также все активные
+публикации, которые переиспользуют эту область. У читателей и обработчиков
+заданы сроки и защитные токены. Координатор активации/очистки проверяет аренду
+и действующий указатель; просроченный обработчик лишается права менять
+выдаваемые артефакты. Пути областей уникальны и неизменяемы.
 
-Readers resolve the workspace through the SQL registry for the whole request. Drain or retain reader leases before removing an obsolete workspace and check every live publication reference to a reused workspace; worker and reader leases have fencing/expiry rules. Route activation and destructive cleanup through a coordinator that validates the current lease and active pointer; an expired worker loses write permission to serving artifacts. Keep workspace paths unique and immutable. Revalidate source eligibility immediately before activation and delivery. A generation expires no later than its earliest included confirmation deadline; a withdrawal makes affected generations ineligible immediately. Build a replacement excluding those sources; until then refuse RAG answers from an invalid generation.
+Пригодность источников проверяется перед активацией и доставкой. Поколение
+истекает не позже самого раннего подтверждения; отзыв немедленно исключает
+затронутые поколения. До сборки замены без отозванного источника выдача RAG
+из недействующего поколения закрыта.
 
-#### 4.4.4 Recovery and verification
+#### 4.4.4 Восстановление и проверка
 
-The publication worker replays the durable SQL job by its ID and manifest hash. The active SQL pointer and reader/writer leases are checked before every cleanup; retrying a stage must preserve the same logical operation.
+Повтор задания использует прежние ID и хеш манифеста. Перед очисткой
+проверяются действующий SQL-указатель и аренды; повтор этапа сохраняет ту же операцию.
 
-| Failure point | Required action |
-| --- | --- |
-| Add fails or remains pending | Keep the existing active pointer; mark/retry the job. Retire failed staging artifacts only after its writer is stopped or fenced |
-| New index is ready but SQL activation fails or the process crashes | Keep it staged; reconcile against the SQL job and current publication before retrying activation or cleanup |
-| Another revision wins the compare-and-swap | Leave the winning publication untouched; rebuild/revalidate the pending change against its new base |
-| SQL activates the new generation but cleanup fails | Serve the new generation; retain the old workspace and retry recorded cleanup after readers release it |
-| One serving process misses the change | Its next request reads the registry and reloads the named snapshot; failed reload blocks that process from stale serving |
-| Active index files are missing/corrupt or SQL and files were restored to different points | Close RAG serving for that knowledge base; rebuild a staged generation from the authoritative confirmed sources and activate it after checks |
-| Content expires or is withdrawn during an answer | Block delivery of affected content, re-evaluate an eligible route/FAQ or return an honest limitation |
+| Сбой | Действие |
+|---|---|
+| Добавление не удалось или не завершилось | Сохранить текущий указатель; отметить/повторить задание. Убирать подготовленные файлы после остановки или отстранения их обработчика |
+| Индекс готов, активация SQL не удалась или процесс упал | Сохранить подготовленную область; сверить задание и текущую публикацию перед повтором/очисткой |
+| Другая правка выиграла условное переключение | Сохранить победившую публикацию, пересобрать/перепроверить ожидающую правку на новой основе |
+| SQL переключён, очистка не удалась | Выдавать новую область, оставить старую до завершения читателей и повторить записанную очистку |
+| Процесс пропустил изменение | При следующем запросе прочитать реестр и загрузить нужный снимок; неудача блокирует устаревшую выдачу |
+| Активные файлы повреждены/потеряны либо SQL и файлы восстановлены на разные точки | Закрыть RAG этой базы, собрать новую область из подтверждённых источников, проверить и активировать |
+| Источник истёк или отозван во время ответа | Отбросить ответ, проверить допустимый FAQ/маршрут либо объяснить ограничение |
 
-Keep SQL and LightRAG backups until rebuilding is demonstrated. Restoration respects source deletion, withdrawal and expiry, and verifies that the manifest, graph IDs, source hashes and confirmation metadata agree before reopening serving. SRS NFR-6 sets draft RTO <=4 hours and RPO <=24 hours and defines isolated recovery measurements; these goals are not verified by publishing this design. Record failure stage and publication IDs without storing credentials or unnecessary personal data.
+SQL и файлы LightRAG резервируются до доказанного перестроения. После
+восстановления проверяются удаления/отзывы/сроки, состав, ID графа, хеши источников
+и подтверждения. NFR-6 задаёт RTO <=4 часов/RPO <=24 часов и изолированный замер.
+В журнале нужны этап и ID публикации без секретов и лишних персональных данных.
 
-Acceptance covers a confirmed correction observed in both messengers and API, a missed notification/process restart, each failure stage above, concurrent edits, shared-chunk preservation, withdrawal/expiry and restoration. Verify the Release 1 controlled update separately from the Release 2 isolated-generation workflow. These checks define implementation acceptance; this document change does not execute them.
+Приёмка проверяет подтверждённую правку в обоих ботах и API, пропущенное
+обновление/перезапуск, каждый сбой таблицы, конкурентные правки, общие фрагменты,
+отзыв/просрочку и восстановление. Контролируемое обновление релиза 1 и поколения
+релиза 2 проверяются отдельно при реализации.
 
-## 5. Platform
+## 5. Платформа
 
-- **Server platform**: Linux x86-64 in the target university deployment, approved outbound provider/messenger access and protected HTTPS for the staff panel; widget access requires website-owner agreement in Release 2.
-- **Client platforms**: Telegram/MAX clients and staff browser UI. An embedded nsu.ru widget is conditional Release 2 scope.
-- **Programming languages**: Python >=3.12 (reviewed CI: 3.13), TypeScript/Vue; pin the release runtime, with Node.js 24 for the web environment.
-- **Frameworks and libraries**: aiogram, maxapi, FastAPI/uvicorn, SQLAlchemy/asyncpg, Alembic, Redis client, LightRAG, relevant embedding integrations, OpenAI/Gemini SDKs, PyMuPDF, PyJWT and bcrypt.
-- **Storage**: PostgreSQL, Redis, LightRAG graph/vector files and optional PostgreSQL KV/document status. Legacy Chroma package declarations do not describe active retrieval.
-- **Frontend stack**: Nuxt 4, Pinia, Nuxt UI, Tailwind CSS; pnpm 9.15.4 in the manifest.
-- **External services**: Telegram/MAX APIs, selected model/embedding providers and NSU sources; choices are recorded per release.
+- **Сервер:** Linux x86-64, согласованные исходящие соединения и HTTPS панели; виджет требует согласования в релизе 2.
+- **Клиенты:** Telegram/MAX и браузер сотрудника.
+- **Языки:** Python >=3.12 (CI: 3.13), TypeScript/Vue; версии фиксируются для релиза.
+- **Библиотеки:** aiogram, maxapi, FastAPI/uvicorn, SQLAlchemy/asyncpg, Alembic, Redis, LightRAG, интеграции эмбеддингов, OpenAI/Gemini SDK, PyMuPDF, PyJWT, bcrypt.
+- **Данные:** PostgreSQL, Redis, файлы графа/векторов LightRAG и при настройке SQL для KV/статусов.
+- **Frontend:** Nuxt 4, Pinia, Nuxt UI, Tailwind CSS; Node.js 24.18.1, Bun 1.4.4, Task 3.54.0, Lefthook 2.2.2 из `.mise.toml`.
+- **Внешние сервисы:** API Telegram/MAX, выбранные модели/эмбеддинги и источники НГУ; конфигурация фиксируется для релиза.
 
-## 6. Token Consumption
+## 6. Расход моделей и токенов
 
-- Previous figures of “7000–8000 tokens per uncached request” and “500–1000 per FAQ request” are not validated current averages or acceptance limits.
-- Account for the full request: embeddings, CRAG grading/reformulation, generation/tools, retries and auxiliary classification where applicable. Record judge/ingestion costs separately from interactive answers.
-- FAQ skips generation but may require embeddings. Concurrency and per-call limits do not establish a request-wide budget.
-- Risk-table records quota exhaustion from 11+ calls on a question. SRS NFR-4 fixes the draft request-wide cap at 3 provider calls, including embeddings, CRAG, generation/tools, retries and attributable auxiliary work. Measure at provider boundaries; partial logged totals do not establish compliance.
-- Exercise limited operation, provider switching and recovery under quota exhaustion. Record measured token totals, configured execution limits and provider quotas by operation; judge/ingestion/indexing are separately labelled costs. The 13 November 2026 requirements freeze records draft goals and verification/remaining work, not an achieved budget or a completed implementation.
+Прежние оценки 7000–8000 токенов на обычный вопрос и 500–1000 на FAQ не
+подтверждены текущими замерами. Для отчёта учитываются эмбеддинги, CRAG,
+генерация/инструменты, повторы и вспомогательная классификация. Судья,
+загрузка и индексация выделяются отдельно.
 
-## 7. Security
+В сентябре зафиксировано исчерпание квоты при 11+ вызовах на вопрос.
+NFR-4 задаёт черновой предел 3 вызова. Для подтверждения нужен полный учёт
+на границах провайдеров и проверка ограниченной работы, переключения и
+восстановления при квотах. По операциям сохраняются токены, настройки и квоты.
+13.11.2026 фиксируются цели и оставшиеся работы; результаты измеряются отдельно.
+Лимиты одного вызова и расхождение ожидания с общим сроком — [на странице лимитов](Лимиты-LLM).
 
-Security controls apply to the functions and data exposed by each release. Release 1 retains staff authentication, conversation isolation, confirmation/validity checks, personal-data controls and recoverable backups. Editor approval/history, widget boundaries and expanded operational controls are Release 2 scope. This document does not certify deployed security.
+## 7. Безопасность
 
-### 7.1 Threat model and assets
+### 7.1 Защищаемые данные и границы
 
-**Protected assets**:
+Учитываются аккаунты/JWT/приглашения, права публикации, ID и история пользователей,
+отзывы и кандидаты набора, подтверждённые источники/правила/маршруты, версии,
+ключи ботов/моделей, копии и индексы. Угрозы: анонимные атаки на вход/загрузку,
+внедрение инструкций, ложная идентификация, захваченный аккаунт сотрудника,
+недоверенные источники, случайная перезапись и раскрытие секретов.
 
-- Staff accounts, JWTs, invitations and publication permissions.
-- Applicant/channel identifiers, histories, feedback and dataset candidates.
-- Confirmed content, provenance, route/policy versions, approvals and recovery history.
-- Provider/bot credentials, databases, backups and indexes.
+Виджет добавляет публичную границу, редактор и согласование — внутренние
+права. Доступ процессов к одним хранилищам учитывается при изоляции.
 
-**Considered threat actors**:
+### 7.2 Вход и сессии
 
-- Anonymous attackers against login, public chat and ingestion.
-- Users submitting prompt injection, abusive requests or misleading identity claims.
-- Compromised staff accounts attempting privilege escalation or unauthorised publication.
-- Untrusted source content and accidental overwrites, stale routes or credential disclosure.
+- Сервер проверяет JWT/bcrypt и активность аккаунта; наличие cookie помогает навигации, права проверяются API.
+- После PR #369 HTTP-регистрация всегда требует инвайт. Первый superadmin создаётся отдельной CLI при пустой таблице с блокировкой. Использование приглашения и создание аккаунта выполняются одной транзакцией; конфликт username возвращает 409.
+- Telegram/MAX работают через polling с токенами ботов.
+- Для виджета релиза 2 нужны отдельные сессии и узкий API без JWT сотрудников; контракт согласуется с владельцами сайта.
+- Идентичность включает канал/пользователя/сессию. Проверяются коллизии, группы и авторство отзывов; связывание аккаунтов требует подтверждения.
+- Определяются срок, ротация и отзыв токенов, отключение аккаунтов и действия сервера при этих событиях.
 
-Public chat adds an external input boundary; editor permissions and approval add internal boundaries. Processes sharing stores/credentials are not automatically separate security domains.
+### 7.3 Права
 
-### 7.2 Authentication and session management
+- **`superadmin`** — аккаунты, роли, приглашения и административный доступ.
+- **`admin`** — разрешённые содержимое, справочники, публикация, оценка и настройки.
+- **`viewer`** — разрешённое чтение без изменения содержимого/аккаунтов/операций.
+- **Редактор (релиз 2)** — черновики, передача на проверку и разрешённая история, без секретов/аккаунтов/инфраструктуры. Публикация требует подтверждения фактов и разрешённого действия.
 
-- Current staff authentication uses JWTs/bcrypt and API checks of active accounts. Frontend cookie presence is only a navigation aid.
-- Registration permits first-account superadministrator bootstrap, then requires invitations. Target setup controls this before public exposure and tests concurrent bootstrap/invite reuse; “all registration is exclusively invited” would misdescribe current code.
-- Telegram/MAX use polling with bot credentials; no webhook-signature control is claimed for that topology.
-- A conditional Release 2 nsu.ru widget needs scoped sessions without exposing/reusing staff tokens. Exact session/API contracts require website-owner agreement and implementation work.
-- Target conversation identities distinguish channel and user/session. Current constructions differ between channels/groups, so Redis alone does not prove isolation. Test collisions, group behaviour and feedback attribution; account linking requires verification.
-- Define token expiry/rotation/invalidation and deactivation behaviour operationally. Clearing a browser cookie is not server-side revocation.
+В коде есть первые три роли. Часть чтения содержимого требует admin; изменение
+статуса обратной связи доступно любому вошедшему сотруднику, включая viewer.
+Полная матрица только чтения/редактора требует реализации и серверной проверки
+каждого действия, включая будущую публикацию/публичный API.
 
-### 7.3 Authorization and role-based access control
+### 7.4 Секреты
 
-Target responsibilities follow SRS actors:
+- Учётные данные приходят из закрытой конфигурации; исключаются из Git, журналов, артефактов и публичных копий содержимого.
+- Производственный способ хранения и права задаются при развёртывании; используемый менеджер секретов проверяется отдельно.
+- Ротация ключей моделей/ботов/подписи включает отзыв JWT и обработку затронутых процессов.
+- Секретные файлы и фактические значения стенда в этой проверке не читались.
 
-- **`superadmin`** — staff account, role and invitation management plus administrative access.
-- **`admin`** — authorised content/reference management, publication, evaluation and settings.
-- **`viewer`** — authorised read access; no content/account/operational mutations.
-- **Content editor (Release 2)** — drafts, review submissions and permitted content-history operations, without credential/account/infrastructure control. Publication requires recorded domain confirmation and an authorised publishing action.
+### 7.5 Сеть и транспорт
 
-Current code has only the first three enum roles. Several content reads require admin; feedback status mutation accepts any authenticated staff member, including viewer. The target read-only/editor matrix is therefore not already implemented. Validate every role/action server-side, including future public-chat/publication routes; hiding controls is insufficient.
+- HTTPS-прокси задаёт маршруты и допустимые источники браузерных запросов; прямой доступ к backend ограничивается.
+- Compose публикует API 8000; SQL/Redis без портов хоста. Конкретный сервер проверяется отдельно.
+- Polling мессенджеров использует исходящие подключения; планируемая доставка заданий развёртывания также исходящая.
+- После PR #370 загрузка пользовательских URL использует проверку TLS и только публичные HTTP(S)-адреса: проверяются DNS и редиректы, соединение закрепляется за проверенным IP с исходными Host/SNI. Приватные адреса запрещены, размер ответа и число переходов ограничены.
+- Права хранилищ и сервисов ограничиваются независимо от общей сети/томов.
 
-### 7.4 Secret management
+### 7.6 Персональные данные и журналы
 
-- Credentials come from runtime configuration; local environment files must not be committed or exposed through logs, generated artifacts or public-content backups.
-- Target production uses protected deployment configuration/storage. A managed secret store or Docker Compose secrets deployment is not established by the reviewed Compose environment-file references.
-- Rotate provider/bot/signing credentials through documented procedures, including JWT invalidation and affected-process handling.
-- Secret-file contents and effective production values were not inspected; absence of secrets from all logs/images/history is not asserted without an audit.
+- До запуска определить поля, передачу во внешние LLM, обезличивание, сроки и удаление ID, истории, журналов, отзывов и набора.
+- Доступ к исходным трассам/копиям ограничен; необходимые подтверждения и история сохраняются.
+- ID сам по себе не доказывает личность. `/untrack` прекращает подписку, `/reset` меняет диалог; полное удаление проверяется по всем хранилищам.
+- Проверить восстановление/перестроение с учётом удаления, чтобы копии и индексы не возвращали удалённые данные.
+- Исключить секреты и минимизировать чувствительный ввод в журналах.
 
-### 7.5 Transport and network security
+### 7.7 Ввод и злоупотребления
 
-- Target web/chat and staff traffic use HTTPS through a reverse proxy with explicit origin/route policies; remove or restrict direct backend exposure as part of that change.
-- Current Compose publishes API port 8000 on host interfaces. PostgreSQL/Redis have no host-published ports; actual deployment exposure still needs verification.
-- Messenger polling requires outbound access, without webhook ports; target deployment-job retrieval also uses outbound connectivity.
-- Restrict storage/data-service permissions. Shared networks/volumes alone do not contain a compromised process.
+- Проверить схемы, размеры сообщений/файлов и лимиты пользователя/системы, включая будущий публичный чат, повторы и нагрузку.
+- Текст пользователя/источника недоверенный; нужны проверки внедрения инструкций и выдуманных маршрутов.
+- Перед активацией/доставкой применяются подтверждение, актуальность и отзыв из 4.4. Автоизвлечение создаёт предложение для проверки.
+- Проверять URL, типы, размеры и сетевой доступ до обработки; парсеры требуют собственных ограничений.
+- Проверять сессии, аргументы инструментов, авторизацию и общий бюджет запроса.
 
-### 7.6 Personal data and logging
+### 7.8 Эксплуатация и обновления
 
-- Before launch define collected fields, external-LLM transfers, anonymisation, retention and deletion for identifiers, histories, logs, feedback and datasets. Clean real questions before adding them to the golden dataset.
-- Restrict raw traces/backups while retaining necessary provenance/audit records.
-- Applicant ID is not identity proof. `/untrack` stops tracking and `/reset` changes dialog state; neither demonstrates deletion of all SQL logs, backups or derived data.
-- Test target deletion/restoration procedures so rebuilds/backups do not reintroduce deleted personal data. Endpoint names do not prove compliance with retention rules.
-- Exclude credentials and minimise sensitive input in logs. Existing detailed logging does not establish this requirement is already satisfied.
+- Миграции Alembic и порядок старта проверяются; версии артефактов фиксируются, рабочая версия сохраняется для возврата.
+- Релиз 1 — ручные выкладка/восстановление и результаты проверки каналов/качества. Релиз 2 — автоматизация, ограничения продвижения и независимый процесс публикации/восстановления содержимого.
+- Резервируются SQL и файлы LightRAG; восстановление проверяется по NFR-6. SQL-режим KV/статусов не отменяет копии файлов графа/векторов.
+- До релиза 1 назначается оператор с доступом к копиям, инструкции и ошибкам. В релизе 2 — минимум два получателя алертов и учения по режимам/переключению/откату.
+- Готовность оценивается по источникам, использованию и проверкам своего релиза. Полная устойчивость и новый процесс содержимого требуют приёмки после реализации.
 
-### 7.7 Input validation and abuse prevention
-
-- Current schemas, message/file limits and bot rate limits provide controls. Target public chat, uploads and the whole service need validated per-user/global budgets, timeouts and load tests.
-- Treat user/source text as untrusted. Prompt separation and FAQ matching do not prove injection resistance or prevent fabricated routes by themselves.
-- Apply the source-confirmation, publication and revocation checks in section 4.4 before activation and delivery. Extraction creates a candidate for authorised review.
-- Validate ingestion URLs/file types/sizes and restrict unsafe network access before processing; module separation is not a parser sandbox.
-- Test session isolation, tool arguments and authorisation against adversarial inputs. Supplement profile limits with the request-wide budget in section 6.
-
-### 7.8 Operational security and updates
-
-- Review Alembic migrations and coordinate bootstrap/deployment; concurrent starts cannot be assumed safe. Pin artifacts/dependencies and retain a recoverable revision.
-- Release 1 uses manual deployment/recovery and recorded smoke/quality checks. Release 2 adds automatic delivery, promotion gates and an independent auditable content-publication/recovery cycle.
-- In Release 1 back up confirmed sources and LightRAG files and verify SQL/file restoration; Release 2 adds verified index rebuilding. Measure against SRS NFR-6's draft RTO <=4 hours and RPO <=24 hours. Optional PostgreSQL LightRAG mode does not eliminate file backups until recovery is proven.
-- Before Release 1 appoint a responsible operator, verify backup/recovery access and basic failure inspection. Release 2 adds two or more alert recipients and limited-mode/provider-switching/rollback exercises. Repair times depend on an assigned responsible person.
-- Use release-specific SRS quality, availability and usage evidence. Historical risks and current mitigations differ: history-loss handling and offline CI exist in source; complete resilience, expert-confirmed coverage and target operational/content workflows remain to be verified.
+[На главную](Home) · [SRS](Software-Requirements-Specification) · [План релиза](План-релиза)
