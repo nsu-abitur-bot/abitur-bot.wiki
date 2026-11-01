@@ -48,7 +48,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 - Cover admission, early-enrolment procedures, master's admission and open days. Museum, courses and partners remain outside scope.
 - Confirmation comes from each procedure owner, rather than an assumed universal expert; public sources alone are insufficient.
 - Not recommending a programme is confirmed by the admissions office. Historical comparison without prediction is the conservative product scope; exact warnings and compulsory paid-enrolment suggestions are not separately approved policy.
-- Preserve FR/NFR and UC references. Release 1 scope and requirements freeze on 13 November 2026; record draft criteria, verification methods and remaining work with owners/target dates. Implementation completion and launch are separate milestones.
+- Keep FR/NFR and UC references. Freeze Release 1 scope and requirements on 13 November 2026: record draft targets, checks and remaining work with owners/dates. Set implementation and launch dates separately.
 
 ## 2. Goals analysis
 
@@ -71,7 +71,7 @@ This 2026–2027 academic-year revision follows [Vision](Vision), [SRS](Software
 
 **Analysis**: Retrieval-only tests miss FAQ, abbreviation expansion, tools and policy. Offline integration checks do not establish live-model quality or expert approval.
 
-**Decision**: Use the implemented `evals/` framework around `pipeline.llm_client.ask_local_llm`: YAML v1 scenarios, assertions, optional rubric-based judge, bounded concurrency/timeouts and reviewed baseline. CI includes an isolated offline gate. SRS NFR-3 defines a draft 50-question manifest and 90% pass threshold, with actual reviewer/date/source and confirmation level. The temporary team-review policy in #346 is internal; expert/owner confirmation is recorded separately when obtained. A target size or a written plan does not establish dataset readiness or live quality.
+**Decision**: Use `evals/` around `pipeline.llm_client.ask_local_llm`: YAML v1 scenarios, assertions, an optional judge, bounded concurrency/timeouts and a reviewed baseline. CI runs isolated offline checks. Before launch, evaluate 50 reviewed questions against NFR-3's draft 90% threshold. Record each source, reviewer, date and confirmation level under #346. Keep internal and later expert confirmation separate, and report the actual prepared volume and live results.
 
 ### 2.3 Knowledge base administration
 
